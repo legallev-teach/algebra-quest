@@ -89,6 +89,7 @@ const OP={ add:'+', sub:'−', mul:'×', div:'÷' };
 function classify(a){
   if(a.family==='undo-identify') return 'naming';
   if(a.family==='balance-notice') return 'tipping';
+  if(a.family==='balance-match') return 'sides';          // a different change on the other side, whichever side that was
   if(a.reason==='wrong-order') return 'order';
   if(a.family==='castle'){ const e=String(a.error||''); if(e.startsWith('flagged-')) return 'inspect';
     return { 'one-side':'sides','wrong-operation':'repeat','wrong-number':'number','bad-simplify':'tidy','wrong-order':'order' }[e]||'other'; }

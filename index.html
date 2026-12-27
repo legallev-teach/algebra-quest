@@ -4527,8 +4527,17 @@ const THIEVES=[
 const OBJSET=['🍌','🐟','🧱','🍎','🥥'];
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 
-const ROUNDS_A=[ {start:5,take:2},{start:6,take:3},{start:4,take:1} ];   // pure objects
-const ROUNDS_B=[ {piles:4,V:5,take:2},{piles:3,V:5,take:1},{piles:5,V:2,take:3} ]; // numbered piles
+// side: which pan changes.  op: what happens to it.  amount: how many. The student does the same on the OTHER pan.
+const ROUNDS_A=[   // pure objects
+  {side:'left',  op:'take', amount:2, start:5},
+  {side:'right', op:'take', amount:3, start:6},
+  {side:'left',  op:'add',  amount:2, start:4},
+];
+const ROUNDS_B=[   // numbered piles, worth V each
+  {side:'right', op:'add',  amount:2, start:4, V:5},
+  {side:'left',  op:'take', amount:1, start:3, V:5},
+  {side:'right', op:'add',  amount:3, start:5, V:2},
+];
 // Phase C — "Notice & Undo": either side, take OR add. Student must choose the operation.
 // side: which pan changes.  op: what happened TO that pan.  amount: piles.  V: value each.
 const ROUNDS_C=[
@@ -4539,9 +4548,25 @@ const ROUNDS_C=[
 // A friendly giver (adds), mirror of the thief (takes).
 const GIVERS=[
   {emoji:'🐘', verb:'A kind elephant set down'},
-  {emoji:'🦫', verb:'A busy beaver stacked on'},
+  {emoji:'🦫', verb:'A busy beaver stacked'},
   {emoji:'🐻', verb:'A generous bear placed'},
 ];
+
+// ── WHAT CHANGED, AND THE ANSWERS ── shared by the first six rounds and Balance Rush
+const otherSide=s=>s==='left'?'right':'left';
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
+const countOn=s=>s==='left'?state.L:state.R;
+const didTo=op=>op==='take'?'lost':'gained';
+function leaveFrom(side,n){ const kids=[...document.getElementById('items-'+side).children]; for(let i=0;i<n;i++){ const k=kids[kids.length-1-i]; if(k) k.classList.add('leave'); } }
+function setCount(side,n){ if(side==='left') state.L=n; else state.R=n; drawItems(side,n); }
+// Do one operation on one pan: the pieces leave or arrive, then done() runs.
+function doTo(side,op,n,done){
+  if(op==='take') leaveFrom(side,n);
+  aqTimeout(()=>{ setCount(side, countOn(side)+(op==='add'?n:-n)); done(); }, 500);
+}
+// Three answers: the same change, the opposite operation, or the wrong amount.
+const answersFor=(op,n)=>shuffle([{op,n,ok:true}, {op:op==='add'?'take':'add',n}, {op,n:n>1?n-1:2}]);
+const pilesWord=n=>state.isPile?` pile${n>1?'s':''}`:'';
 
 const state={
   phase:'intro', mode:'A', idx:0,
@@ -4630,7 +4655,7 @@ function renderIntro(){
       <div class="card-title">Balance Keeper</div>
       <div class="card-body">
         Both sides start equal — the scale is level.<br>
-        Then something raids one side and it tips!<br><br>
+        Then something is <b>taken</b> from one side, or <b>added</b> to it, and it tips!<br><br>
         Your job: do the <b>same thing to the other side</b> to make it level again.
         Keep both sides equal.
       </div>
@@ -4653,17 +4678,13 @@ function startRound(){
   try{ __aqCtx.saveCheckpoint({mode:state.mode, idx:state.idx, score:state.score, total:state.total}); }catch(e){}
   const cfg = isA ? ROUNDS_A[state.idx] : ROUNDS_B[state.idx];
   state.isPile = !isA;
-  state.thief  = THIEVES[Math.floor(Math.random()*THIEVES.length)];
+  state.changedSide=cfg.side; state.op=cfg.op; state.take=cfg.amount;
+  state.L=state.R=cfg.start; state.V=cfg.V||1;
+  state.actor=pickOne(cfg.op==='add'?GIVERS:THIEVES);
   state.obj    = isA ? OBJSET[Math.floor(Math.random()*OBJSET.length)]
                      : ['🍪','🟦','🪙','🍬'][Math.floor(Math.random()*4)];
   state.awaiting=false; state.missed=false;
   document.getElementById('controls').innerHTML='';
-
-  if(isA){
-    state.L=cfg.start; state.R=cfg.start; state.V=1; state.take=cfg.take;
-  } else {
-    state.L=cfg.piles; state.R=cfg.piles; state.V=cfg.V; state.take=cfg.take;
-  }
 
   // start balanced
   drawItems('left', state.L);
@@ -4671,91 +4692,68 @@ function startRound(){
   setTiltC(state.L, state.R);
   setPrompt('Both sides are equal — watch what happens…', 'highlight');
 
-  // beat: the thief strikes the LEFT side
+  // beat: something is taken from one side, or added to it
   aqTimeout(()=>{
-    const el=document.getElementById('items-left');
-    const kids=[...el.children];
-    // remove the last `take` items (piles or objects) with a leave animation
-    for(let i=0;i<state.take;i++){
-      const node=kids[kids.length-1-i];
-      if(node) node.classList.add('leave');
-    }
-    aqTimeout(()=>{
-      state.L -= state.take;
-      drawItems('left', state.L);
+    const {changedSide:side, op, take:n}=state;
+    doTo(side,op,n,()=>{
       setTiltC(state.L, state.R);
-      const tookWhat = state.isPile ? `${state.take} pile${state.take>1?'s':''}` : `${state.take} of them`;
-      setPrompt(`${state.thief.verb} ${tookWhat} ${state.thief.emoji} from the left! It tips. Make it level again.`, 'warning');
+      if(state.isPile) flashPiles('items-'+side, (op==='add'?'+':'−')+state.V, n);
+      const what = state.isPile ? n+pilesWord(n) : n+(op==='add'?' more':' of them');
+      setPrompt(`${state.actor.verb} ${what} ${state.actor.emoji} ${op==='add'?'on':'from'} the ${side}! It tips. Make it level again.`, 'warning');
       showAction();
       state.awaiting=true;
-    }, 500);
+    });
   }, 1100);
 }
 
-// The first round only shows the idea, so it has one button. After that the student decides:
-// the same change, the opposite change, or the wrong amount.
+// The first round only shows the idea, so it has one button. After that the student decides.
 function showAction(){
-  const c=document.getElementById('controls'), n=state.take;
-  const say=o=>`${o.add?'Add':'Take'} ${o.n}${state.isPile?` pile${o.n>1?'s':''}`:''} ${o.add?'to':'from'} the right`;
+  const c=document.getElementById('controls'), side=otherSide(state.changedSide);
   const guided=state.mode==='A' && state.idx===0;
-  const opts=guided ? [{n, ok:true}] : shuffle([{n, ok:true}, {n, add:true}, {n:n>1?n-1:2}]);
   c.innerHTML='';
-  opts.forEach(o=>{
-    const b=document.createElement('button');
-    b.className='big-btn'+(o.add?'':' coral'); b.textContent=say(o)+(o.add?' ↗':' ↘');
-    b.onclick=()=>o.ok?matchRight():wrongMatch(o);
+  (guided?[{op:state.op,n:state.take,ok:true}]:answersFor(state.op,state.take)).forEach(o=>{
+    const b=document.createElement('button'), add=o.op==='add';
+    b.className='big-btn'+(add?'':' coral');
+    b.textContent=`${add?'Add':'Take'} ${o.n}${pilesWord(o.n)} ${add?'to':'from'} the ${side} ${add?'↗':'↘'}`;
+    b.onclick=()=>o.ok?matchOther():wrongMatch(o);
     c.appendChild(b);
   });
 }
 function lockControls(off){ document.querySelectorAll('#controls button').forEach(b=>b.disabled=off); }
 
-// A wrong choice really happens on the scale, so the student sees why. Then the piles go back.
+// A wrong choice really happens on the scale, so the student sees why. Then the pieces go back.
 function wrongMatch(o){
   if(!state.awaiting) return;
   state.awaiting=false; lockControls(true); missed();
-  try{ __aqCtx.recordAttempt({family:'balance-match', side:'right', chosen:(o.add?'+':'−')+o.n, expected:'−'+state.take}); }catch(e){}
-  const before=state.R;
-  if(!o.add){ const kids=[...document.getElementById('items-right').children]; for(let i=0;i<o.n;i++){ const k=kids[kids.length-1-i]; if(k) k.classList.add('leave'); } }
-  aqTimeout(()=>{
-    state.R += o.add?o.n:-o.n;
-    drawItems('right', state.R); setTiltC(state.L, state.R);
-    setPrompt(o.add ? 'Now the right is even heavier. Look at what happened to the left.'
-      : o.n<state.take ? `Closer, but not level. The left lost ${state.take}, and the right lost only ${o.n}.`
-      : `Now the right is too light. The left lost ${state.take}, but the right lost ${o.n}.`, 'warning');
+  const from=state.changedSide, side=otherSide(from), before=countOn(side), sign=op=>op==='add'?'+':'−', did=didTo(state.op);
+  try{ __aqCtx.recordAttempt({family:'balance-match', side, chosen:sign(o.op)+o.n, expected:sign(state.op)+state.take}); }catch(e){}
+  doTo(side,o.op,o.n,()=>{
+    setTiltC(state.L, state.R);
+    setPrompt(o.op!==state.op ? `Now the ${side} is even ${o.op==='add'?'heavier':'lighter'}. Look at what happened to the ${from}.`
+      : o.n<state.take ? `Closer, but not level. The ${from} ${did} ${state.take}, and the ${side} ${did} only ${o.n}.`
+      : `Now the ${side} is too ${o.op==='add'?'heavy':'light'}. The ${from} ${did} ${state.take}, but the ${side} ${did} ${o.n}.`, 'warning');
     aqTimeout(()=>{
-      state.R=before; drawItems('right', state.R); setTiltC(state.L, state.R);
-      setPrompt(`Here it is again, as it was. The left lost ${state.take}. What should happen on the right?`, 'highlight');
+      setCount(side,before); setTiltC(state.L, state.R);
+      setPrompt(`Here it is again, as it was. The ${from} ${did} ${state.take}. What should happen on the ${side}?`, 'highlight');
       lockControls(false); state.awaiting=true;
     }, 2600);
-  }, 520);
+  });
 }
 
-function matchRight(){
+function matchOther(){
   if(!state.awaiting) return;
   state.awaiting=false;
   lockControls(true);
-  const el=document.getElementById('items-right');
-  const kids=[...el.children];
-  for(let i=0;i<state.take;i++){
-    const node=kids[kids.length-1-i];
-    if(node) node.classList.add('leave');
-  }
-  // flash one −V per removed pile (Phase B) so the total is built visibly: −5, −5 → 10 gone
-  if(state.isPile){ flashPiles('items-right', `−${state.V}`, state.take); }
-  aqTimeout(()=>{
-    state.R -= state.take;
-    drawItems('right', state.R);
+  const side=otherSide(state.changedSide);
+  // flash one −V or +V per pile so the total is built visibly: −5, −5 → 10 gone
+  if(state.isPile) flashPiles('items-'+side, (state.op==='add'?'+':'−')+state.V, state.take);
+  doTo(side,state.op,state.take,()=>{
     setTiltC(state.L, state.R);
-    const balanced = state.L===state.R;
-    if(balanced){
-      setPrompt('Level again! Both sides changed the same way, so they stay equal. ⚖️', 'success');
-      if(!state.missed) state.score++; state.total++;
-      logResult({family: state.isPile?'balance-piles':'balance-objects', correct:!state.missed, score:state.missed?0:1});
-      aqTimeout(nextRound, 1700);
-    } else {
-      setPrompt('Hmm — not level yet.', 'warning');
-    }
-  }, 520);
+    setPrompt('Level again! Both sides changed the same way, so they stay equal. ⚖️', 'success');
+    if(!state.missed) state.score++; state.total++;
+    logResult({family: state.isPile?'balance-piles':'balance-objects', correct:!state.missed, score:state.missed?0:1});
+    aqTimeout(nextRound, 1700);
+  });
 }
 
 function flashOver(id, txt, dx){
@@ -4796,7 +4794,7 @@ function startPhaseBIntro(){
       <div class="card-title">Now with numbers</div>
       <div class="card-body">
         Same game — but now each pile is worth a number.<br>
-        When a pile is taken, you'll see <b>−5</b> (or whatever it's worth) flash.<br><br>
+        When a pile of 5 is taken, you will see <b>−5</b>. When one is added, you will see <b>+5</b>.<br><br>
         The symbol just names what your hands are already doing.
       </div>
       <button class="big-btn" id="bBtn">Keep going ▶</button>
@@ -4818,9 +4816,8 @@ function startPhaseCIntro(){
       <div class="card-emoji">🔎</div>
       <div class="card-title">Notice &amp; Undo</div>
       <div class="card-body">
-        Now it gets real. Something might be <b>taken from</b> a side —
-        or <b>added to</b> it. And it could be <b>either</b> side.<br><br>
-        No more hints. Watch what changed, then choose the move that makes it level again.
+        So far, you did the <b>same</b> thing to the <b>other</b> side.<br><br>
+        There is another way to make it level. Stay on the side that changed, and <b>undo</b> what happened to it.
       </div>
       <button class="big-btn" id="cBtn">I'm ready ▶</button>
     </div>`;
@@ -4867,7 +4864,7 @@ function startRoundC(){
       setTiltC(state.L, state.R);
       const dir = state.op==='add' ? 'heavier' : 'lighter';
       const where = state.changedSide==='left' ? 'left' : 'right';
-      setPrompt(`${state.actor.verb} ${state.take} pile${state.take>1?'s':''} ${state.actor.emoji} on the ${where}! It got ${dir}. Make it level again.`, 'warning');
+      setPrompt(`${state.actor.verb} ${state.take} pile${state.take>1?'s':''} ${state.actor.emoji} ${state.op==='add'?'on':'from'} the ${where}! It got ${dir}. Undo the change.`, 'warning');
       showActionC();
       state.awaiting=true;
     }, 500);
@@ -4969,7 +4966,7 @@ function startTeaching(){
   AQBlanks(document.getElementById('teachBlanks'),{
     text:'<p>The <b>=</b> sign means that both sides are [[equal]].</p><p>When one side changes, there are two ways to make the sides equal again. You can [[undo]] the change, or do the [[same]] to the other side.</p><p>When you solve an equation, you change one side on purpose. So you must change the [[other side]] too.</p>',
     extra:['opposite'],
-    hints:['Think of the scale when it was level. What was true about the two sides?','In the last rounds, you put back what was taken. What is that called?','When the left lost 2, what did you do to the right to make it level?','You changed one side on purpose. What has not changed yet?'],
+    hints:['Think of the scale when it was level. What was true about the two sides?','In the last rounds, you put the side back the way it was. What is that called?','When the left lost 2, what did you do to the right to make it level?','You changed one side on purpose. What has not changed yet?'],
     done:'That is the rule behind every equation.' },document.getElementById('doneBtn'));
 }
 
@@ -5025,9 +5022,9 @@ function startRushIntro(){
       <div class="card-emoji">⚡</div>
       <div class="card-title">Balance Rush</div>
       <div class="card-body">
-        Same rule you already know — <b>keep both sides equal</b>.<br>
+        Something is <b>added</b> or <b>taken</b>, on <b>either</b> side. Do the <b>same</b> to the other side.<br>
         You have <b>90 seconds</b>. Level as many scales as you can.<br><br>
-        A wrong pick costs nothing but time — just look again and match the thief.
+        A wrong pick costs nothing but time — just look again at what changed.
         ${best>0?`<br><br>Your best: <b>${best} ⚖️</b>`:''}
       </div>
       <button class="big-btn coral" id="rushGo">Go! ⚡</button>
@@ -5071,15 +5068,17 @@ function rushTick(){
 function rushRound(){
   if(!rush.on) return;
   state.isPile = Math.random()<0.5;
-  state.thief  = THIEVES[Math.floor(Math.random()*THIEVES.length)];
+  state.op = Math.random()<0.5?'add':'take';
+  state.changedSide = Math.random()<0.5?'left':'right';
+  state.actor = pickOne(state.op==='add'?GIVERS:THIEVES);
   if(state.isPile){
     state.V = [2,3,5,10][Math.floor(Math.random()*4)];
-    state.L = state.R = 3+Math.floor(Math.random()*4);          // 3..6 piles
+    state.L = state.R = 3+Math.floor(Math.random()*3);          // 3..5 piles
     state.obj = null;
   } else {
     state.V = 1;
     state.obj = OBJSET[Math.floor(Math.random()*OBJSET.length)];
-    state.L = state.R = 4+Math.floor(Math.random()*4);          // 4..7 objects
+    state.L = state.R = state.op==='add' ? 3+Math.floor(Math.random()*3) : 4+Math.floor(Math.random()*4);   // adding starts smaller, so the pan never overflows
   }
   state.take = 1+Math.floor(Math.random()*3);                   // 1..3
   if(state.take>=state.L) state.take=state.L-1;
@@ -5093,57 +5092,48 @@ function rushRound(){
 
   aqTimeout(()=>{
     if(!rush.on) return;
-    const el=document.getElementById('items-left');
-    const kids=[...el.children];
-    for(let i=0;i<state.take;i++){ const n=kids[kids.length-1-i]; if(n) n.classList.add('leave'); }
-    aqTimeout(()=>{
+    doTo(state.changedSide,state.op,state.take,()=>{
       if(!rush.on) return;
-      state.L -= state.take;
-      drawItems('left', state.L);
       setTilt(state.L, state.R);
-      setPrompt(`${state.thief.emoji} struck! Match it — how many from the right?`,'warning');
+      const add=state.op==='add';
+      setPrompt(`${state.actor.emoji} ${add?'added some to':'took some from'} the ${state.changedSide}! What must happen on the ${otherSide(state.changedSide)}?`,'warning');
       rushChoices();
       state.awaiting=true;
-    }, 420);
+    });
   }, 750);
 }
 
 function rushChoices(){
   const c=document.getElementById('controls');
   c.innerHTML='';
-  [1,2,3].forEach(n=>{
-    const b=document.createElement('button');
-    b.className='big-btn coral';
-    b.textContent = state.isPile ? `${n} pile${n>1?'s':''} ↘` : `Take ${n} ↘`;
-    b.onclick=()=>rushPick(n,b);
+  answersFor(state.op,state.take).forEach(o=>{
+    const b=document.createElement('button'), add=o.op==='add';
+    b.className='big-btn'+(add?'':' coral');
+    b.textContent=`${add?'Add':'Take'} ${o.n}${pilesWord(o.n)} ${add?'↗':'↘'}`;
+    b.onclick=()=>rushPick(o,b);
     c.appendChild(b);
   });
 }
 
-function rushPick(n, btn){
+function rushPick(o, btn){
   if(!rush.on || !state.awaiting) return;
-  const fam='balance-rush', kind=state.isPile?'piles':'objects';
-  if(n===state.take){
+  const fam='balance-rush', kind=state.isPile?'piles':'objects', side=otherSide(state.changedSide);
+  if(o.ok){
     state.awaiting=false;
     rush.count++; rushHud();
     logResult({family:fam, kind, correct:true, score:1});
-    const el=document.getElementById('items-right');
-    const kids=[...el.children];
-    for(let i=0;i<n;i++){ const node=kids[kids.length-1-i]; if(node) node.classList.add('leave'); }
-    if(state.isPile) flashPiles('items-right', `−${state.V}`, n);
-    aqTimeout(()=>{
+    if(state.isPile) flashPiles('items-'+side, (state.op==='add'?'+':'−')+state.V, state.take);
+    doTo(side,state.op,state.take,()=>{
       if(!rush.on) return;
-      state.R -= n;
-      drawItems('right', state.R);
       setTilt(state.L, state.R);
       setPrompt('Level! ⚖️','success');
       aqTimeout(()=>{ if(rush.on) rushRound(); }, 650);
-    }, 420);
+    });
   } else {
     // wrong costs nothing but time: gentle wiggle, no red, scale unchanged
     logResult({family:fam, kind, correct:false, score:0});
     [-5,5,-3,3,0].forEach((v,i)=>aqTimeout(()=>{ btn.style.transform=`translateX(${v}px)`; }, i*60));
-    setPrompt('Not level yet — take exactly what the thief took.','warning');
+    setPrompt(`Not that one. Count both sides. What did the ${state.changedSide} ${state.op==='add'?'gain':'lose'}? Do the same to the ${side}.`,'warning');
   }
 }
 
