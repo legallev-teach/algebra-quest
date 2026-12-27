@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algebra Quest Teacher Dashboard</title>
+<meta name="claude:search" content="A teacher dashboard for the Algebra Quest maths game. It shows which misunderstandings to reteach, where the class is on the six levels, which students need help and a table of every student's stars. It opens with an invented sample class.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ color-scheme:light; --ink:#3D2B1F; --cream:#FFF7EC; --card:#FFFDF6; --line:#DCCDB0; --soft:#75634A; --teal:#12B5A5; --teal-dk:#0E7468; --orange:#FF7A1A; --gold:#F4B942; }
+  *{ box-sizing:border-box; min-width:0; }
+  body{ margin:0; background:var(--cream); color:var(--ink); font:600 16px/1.45 Nunito,system-ui,sans-serif; }
+  h1,h2,h3{ font-family:'Fredoka One',Nunito,sans-serif; font-weight:400; line-height:1.15; margin:0; }
+  header{ background:#2BBFA4; border-bottom:3px solid var(--ink); }
+  .wrap{ max-width:1160px; margin:0 auto; padding:0 18px; }
+  header .wrap{ display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding-block:14px; }
+  header h1{ font-size:24px; margin-right:auto; }
+  button,select{ font:800 15px Nunito,system-ui,sans-serif; color:var(--ink); background:var(--card); border:2px solid var(--ink); border-radius:11px; min-height:44px; padding:0 13px; cursor:pointer; }
+  button:focus-visible,select:focus-visible{ outline:3px solid var(--orange); outline-offset:2px; }
+  label.pick{ display:flex; align-items:center; gap:7px; font-weight:800; }
+  .note{ background:#FFE9B8; border-bottom:2px solid var(--ink); padding:8px 0; font-weight:700; }
+  main.wrap{ padding-block:26px 60px; }
+  .lead{ font-size:clamp(25px,4vw,38px); max-width:24ch; text-wrap:balance; }
+  .lead + p{ margin:8px 0 0; max-width:62ch; color:var(--soft); }
+  section{ margin-top:36px; }
+  section > h2{ font-size:22px; margin-bottom:3px; }
+  section > p{ margin:0 0 14px; color:var(--soft); max-width:66ch; }
+  .miss{ list-style:none; margin:0; padding:0; border-top:2px solid var(--line); }
+  .miss li{ border-bottom:2px solid var(--line); }
+  .miss button{ width:100%; border:0; border-radius:0; background:none; text-align:left; display:grid; grid-template-columns:minmax(0,21em) minmax(0,1fr) auto; gap:6px 18px; align-items:center; padding:12px 4px; font-size:16px; }
+  .miss button:hover{ background:#FFF0D6; }
+  .bar{ height:18px; border-radius:9px; background:#EFE4CE; overflow:hidden; } .bar i{ display:block; height:100%; background:var(--orange); border-radius:9px; }
+  .more{ padding:2px 4px 18px; display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:12px 30px; }
+  .more b{ display:block; font-weight:800; } .more p{ margin:2px 0 0; } .eq{ font-weight:800; white-space:nowrap; }
+  .levels{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px; align-items:end; }
+  .levels div{ text-align:center; font-size:14px; line-height:1.25; }
+  .levels .col{ display:flex; flex-direction:column; justify-content:flex-end; height:130px; }
+  .levels .col span{ font:400 20px 'Fredoka One',sans-serif; } .levels .col i{ display:block; background:var(--teal); border-radius:8px 8px 0 0; min-height:3px; }
+  .levels .end .col i{ background:var(--gold); }
+  .levels small{ display:block; border-top:3px solid var(--ink); padding-top:6px; font-size:14px; font-weight:700; }
+  .need{ display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+  .need button{ text-align:left; padding:10px 14px; font-weight:600; background:var(--card); border-color:var(--line); } .need b{ display:block; font-size:17px; }
+  .tools{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .scroll{ overflow-x:auto; border:2px solid var(--ink); border-radius:14px; background:var(--card); }
+  table{ border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th,td{ padding:9px 10px; text-align:center; border-bottom:1px solid var(--line); white-space:nowrap; } tr:last-child td{ border-bottom:0; }
+  th{ font-weight:800; font-size:14px; background:#F6EAD2; }
+  .name{ text-align:left; position:sticky; left:0; background:inherit; } th.name{ background:#F6EAD2; } tbody tr{ background:var(--card); }
+  .name button{ border:0; background:none; padding:0; min-height:36px; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:4px; font-size:16px; }
+  .st{ color:#A66A00; letter-spacing:1px; font-size:17px; } .now{ display:inline-block; background:#FFE2C9; border-radius:8px; padding:2px 8px; font-weight:800; font-size:14px; } .no{ color:#B9A685; }
+  dialog{ border:3px solid var(--ink); border-radius:18px; background:var(--card); color:var(--ink); width:min(94vw,560px); max-height:88vh; padding:20px; } dialog::backdrop{ background:rgba(61,43,31,.5); }
+  dialog h2{ font-size:26px; } dialog h3{ font-size:18px; margin:18px 0 6px; } dialog ul{ margin:0; padding-left:20px; } dialog li{ margin-bottom:6px; } dialog button{ margin-top:18px; }
+  .empty{ border:2px dashed var(--line); border-radius:14px; padding:22px; }
+  @media (max-width:700px){ .miss button{ grid-template-columns:minmax(0,1fr) auto; } .miss .bar{ grid-column:1/-1; grid-row:2; } .levels{ gap:5px; } .levels .col{ height:100px; } .levels small{ font-size:13px; } .levels small span{ display:none; } header h1{ width:100%; } th,td{ padding:8px 7px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Algebra Quest: my classes</h1>
+  <label class="pick">Class <select id="klass"></select></label>
+  <label class="pick">Show <select id="source"><option value="sample">Sample class</option><option value="device">This device</option></select></label>
+</div></header>
+<div class="note" id="note"><div class="wrap" id="noteText"></div></div>
+<main class="wrap" id="main"></main>
+<dialog id="who"></dialog>
+
+<script>
+"use strict";
+/* ═══════════ 1. WHAT THE GAME KNOWS ═══════════ */
+const LEVELS=['The Undo Game','Balance Keeper','The Scale','The Bridge','The Tightrope','Build the Castle'];
+/* RULES YOU CAN CHANGE */
+const REPEATED=2;          // a mistake counts for a student only after this many times, so one stray tap is ignored
+const STUCK_TAPS=8;        // this many wrong choices in the level they are on = may be stuck
+const AWAY_DAYS=7;         // not played for this many days = away
+
+/* Each mistake: what it is, and one thing to try in class. */
+const MISTAKES={
+  repeat:{ name:'Repeated the operation instead of undoing it', eg:'x − 3 = 7, and they chose − 3 again.', tip:'Ask: "What was done to x? What would take that away?" Let them say the undoing step aloud before they write it.' },
+  sides:{ name:'Did not do the same thing to both sides', eg:'They added 3 on the left and something different on the right.', tip:'Go back to a real or drawn scale. Change one side only, let them see it tip, and ask how to level it.' },
+  order:{ name:'Undid two steps in the wrong order', eg:'2x + 4 = 10, and they divided by 2 before they dealt with the 4.', tip:'Ask: "Which number is on the outside?" Have them peel that one off first, and then deal with the number attached to x.' },
+  number:{ name:'Right operation, wrong number', eg:'x − 9 = 4, and they chose + 10.', tip:'Have them circle the number attached to x before they choose anything.' },
+  other:{ name:'Chose an operation that does not undo it', eg:'x ÷ 3 = 10, and they chose + 3.', tip:'Revisit the pairs: adding and subtracting undo each other; multiplying and dividing undo each other.' },
+  naming:{ name:'Named the operation wrongly', eg:'They saw a group being shared out and called it subtracting.', tip:'Act it out with objects and have them describe what happened before they name it.' },
+  tipping:{ name:'Moved the scale the wrong way', eg:'One side was too heavy, and they added more to it.', tip:'Ask which side is heavier first, and only then ask what would level it.' },
+  tidy:{ name:'Worked out the tidy-up wrongly', eg:'3x = 27 ÷ 3 was tidied to the wrong number.', tip:'This is arithmetic, not algebra. Short practice with number facts will help more than new equations.' },
+  inspect:{ name:'Said a correct line was wrong', eg:'In the castle, they knocked out a brick that was right.', tip:'Have them test each line by putting the value of x back into it.' },
+};
+const OP={ add:'+', sub:'−', mul:'×', div:'÷' };
+/* One wrong choice from the game -> which misunderstanding it shows. */
+function classify(a){
+  if(a.family==='undo-identify') return 'naming';
+  if(a.family==='balance-notice') return 'tipping';
+  if(a.reason==='wrong-order') return 'order';
+  if(a.family==='castle'){ const e=String(a.error||''); if(e.startsWith('flagged-')) return 'inspect';
+    return { 'one-side':'sides','wrong-operation':'repeat','wrong-number':'number','bad-simplify':'tidy','wrong-order':'order' }[e]||'other'; }
+  const read=t=>{ const m=String(t||'').replace(/-/g,'−').match(/([+−×÷])\s*(\d+)/); return m&&{ op:m[1], n:m[2] }; }, got=read(a.chosen), want=read(a.expected);
+  if(!got||!want) return 'other';
+  if(a.side==='right') return 'sides';
+  if(got.op===want.op) return 'number';
+  const pair={ '+':'−','−':'+','×':'÷','÷':'×' };
+  return pair[want.op]===got.op&&got.n===want.n?'repeat':'other';
+}
+/* A student's raw records -> one short summary. This summary is all that would ever need to go online. */
+function summarise(name,klass,records,attempts){
+  const s={ name,klass,stars:[0,0,0,0,0,0],wrong:[0,0,0,0,0,0],mistakes:{},eg:{},last:0 };
+  for(const r of records){ s.last=Math.max(s.last,r.t||0); if(r.family==='act-complete'&&r.act>=1&&r.act<=6){ const v=r.score||0; s.stars[r.act-1]=Math.max(s.stars[r.act-1],v>=.99?3:v>=.7?2:1); } }
+  for(const a of attempts){ s.last=Math.max(s.last,a.t||0); if(!(a.act>=1&&a.act<=6)) continue; s.wrong[a.act-1]++; const k=classify(a), m=s.mistakes[k]=s.mistakes[k]||{ n:0, acts:{} }; m.n++; m.acts[a.act]=(m.acts[a.act]||0)+1; if(a.chosen&&a.expected&&k!=='naming') s.eg[k]='chose '+a.chosen+' when '+a.expected+' was needed'; }
+  s.done=0; while(s.done<6&&s.stars[s.done]) s.done++;                 // levels finished in order, the same rule as the map
+  return s;
+}
+
+/* ═══════════ 2. WHERE THE STUDENTS COME FROM ═══════════
+   Every source gives back a list of summaries. Firebase will be one more entry here; nothing below this part will change. */
+const SOURCES={
+  sample:{ note:'These students are invented, so that you can see how the page works.', load:sampleClass },
+  device:{ note:'This shows only what was played in this browser on this device.', load(){
+    const read=k=>{ try{ return JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ return []; } }, R=read('algebraQuest.flightRecord'), A=read('algebraQuest.attempts'), who={};
+    [[R,0],[A,1]].forEach(([list,i])=>list.forEach(x=>{ const k=(x.student||'No name')+'|'+(x.klass||'No class'); (who[k]=who[k]||[[],[]])[i].push(x); }));
+    return Object.entries(who).map(([k,[r,a]])=>summarise(...k.split('|'),r,a)); } },
+};
+function sampleClass(){                                                    // invented records in the game's own format, put through the same summary
+  let seed=11; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647, pick=a=>a[Math.floor(rnd()*a.length)], now=Date.now(), out=[];
+  const names='Aaliyah B.,Akeem J.,Amara P.,Anaya R.,Brandon M.,Chelsea D.,Darius W.,Devika S.,Elijah C.,Farah K.,Gabriel T.,Hannah L.,Isaiah F.,Jada N.,Jevon A.,Kareem G.,Keisha R.,Khadija H.,Liam O.,Malia V.,Marcus E.,Nadia Y.,Nikhil B.,Olivia S.,Priya M.,Rashad D.,Renee C.,Ryan T.,Sade W.,Shania P.,Tariq J.,Tiana L.,Vikash R.,Zoe A.'.split(',');
+  for(const [klass,from,to,pace] of [['Sample 1A',0,34,.62],['Sample 1B',5,31,.45]]) names.slice(from,to).forEach(n=>{
+    const skill=rnd(), done=Math.min(6,Math.floor(rnd()*pace*10*(.5+skill*.6))), last=now-864e5*(rnd()<.14?8+rnd()*9:rnd()*5), R=[], A=[], put=(act,o)=>A.push({ act,t:last-rnd()*36e5,...o });
+    for(let act=1;act<=Math.min(6,done+1);act++){
+      const k=2+Math.floor(rnd()*7), bad=()=>rnd()>skill*.75; let wrong=0; const say=o=>{ put(act,o); wrong++; };
+      for(let i=0;i<k;i++){ if(!bad()) continue;
+        if(act===1) say(rnd()<.35?{ family:'undo-identify',chosen:'Subtracted',expected:'Divided' }:rnd()<.7?{ family:'undo-symbolic',chosen:'−'+k,expected:'+'+k }:{ family:'undo-symbolic',chosen:'÷'+k,expected:'+'+k });
+        if(act===2) say({ family:'balance-notice',side:'left',chosen:'add',expected:'take' });
+        if(act===3) say(rnd()<.6?{ family:'scale',side:'left',chosen:'−'+k,expected:'+'+k }:rnd()<.5?{ family:'scale',side:'right',chosen:'+'+(k+1),expected:'+'+k }:{ family:'scale',side:'left',chosen:'+'+(k+1),expected:'+'+k });
+        if(act===4) say(rnd()<.55?{ family:'bridge',side:'left',chosen:'÷'+k,expected:'×'+k }:{ family:'bridge',side:'left',chosen:'+'+k,expected:'×'+k });
+        if(act===5) say(rnd()<.75?{ family:'tightrope',reason:'wrong-order',chosen:'÷ 2',expected:'− 4' }:{ family:'tightrope',reason:'wrong-operation',side:'left',chosen:'+ 4',expected:'− 4' });
+        if(act===6) say({ family:'castle',error:pick(['one-side','bad-simplify','flagged-clean-brick','wrong-operation']) }); }
+      if(act<=done) R.push({ act,family:'act-complete',t:last,score:wrong<1?1:wrong<4?.8:.5 });
+      else if(skill<.3) for(let i=0;i<8;i++) say(act===5?{ family:'tightrope',reason:'wrong-order',chosen:'÷ 3',expected:'+ 5' }:act===2?{ family:'balance-notice',side:'left',chosen:'add',expected:'take' }:act===6?{ family:'castle',error:'one-side' }:{ family:'scale',side:'left',chosen:'−4',expected:'+4' });
+    }
+    if(!R.length&&!A.length) R.push({ act:1,family:'opened',t:last });
+    out.push(summarise(n,klass,R,A)); });
+  return out;
+}
+
+/* ═══════════ 3. THE PAGE ═══════════ */
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), days=t=>t?Math.floor((Date.now()-t)/864e5):null;
+const plural=(n,w)=>n+' '+w+(n===1?'':'s'), ago=t=>{ const d=days(t); return d===null?'never':d<1?'today':d===1?'yesterday':d+' days ago'; };
+let all=[], students=[], openMistake=null, showAll=false;
+const FEW=6; let sortBy='name';
+const starsOf=s=>s.stars.reduce((a,b)=>a+b,0), wrongOf=s=>s.wrong.reduce((a,b)=>a+b,0);
+function mistakeList(){ return Object.keys(MISTAKES).map(k=>({ k, who:students.filter(s=>s.mistakes[k]&&s.mistakes[k].n>=REPEATED).sort((a,b)=>b.mistakes[k].n-a.mistakes[k].n) })).filter(m=>m.who.length).sort((a,b)=>b.who.length-a.who.length); }
+function needs(){ const L=[]; for(const s of students){ const here=s.done<6?s.wrong[s.done]:0, d=days(s.last);
+    if(here>=STUCK_TAPS) L.push([s,'May be stuck on '+LEVELS[s.done]+': '+here+' wrong choices so far',0]); else if(d!==null&&d>=AWAY_DAYS&&s.done<6) L.push([s,'Last played '+d+' days ago',1]); }
+  return L.sort((a,b)=>a[2]-b[2]||b[0].wrong[b[0].done]-a[0].wrong[a[0].done]); }
+
+function load(){ const src=SOURCES[$('source').value]; $('noteText').textContent=src.note; all=src.load(); const ks=[...new Set(all.map(s=>s.klass))].sort();
+  $('klass').innerHTML=ks.map(k=>'<option>'+esc(k)+'</option>').join('')||'<option>None yet</option>'; openMistake=null; draw(); }
+function draw(){
+  students=all.filter(s=>s.klass===$('klass').value); const main=$('main');
+  if(!students.length){ main.innerHTML='<div class="empty"><h2>Nothing has been played here yet</h2><p>Play a level of Algebra Quest in this same browser, then come back. The game and this page must be on the same website to share a record.</p></div>'; return; }
+  const M=mistakeList(), N=needs(), top=M[0], at=[0,0,0,0,0,0,0]; students.forEach(s=>at[s.done]++); const most=Math.max(...at);
+  const lead=top?top.who.length+' of '+students.length+' students '+top.k.replace(/.*/,k=>({ repeat:'repeat the operation instead of undoing it',sides:'do not treat both sides the same',order:'undo two steps in the wrong order',number:'choose the wrong number',other:'choose an operation that does not undo it',naming:'name the operation wrongly',tipping:'move the scale the wrong way',tidy:'make mistakes in the tidy-up',inspect:'doubt lines that are correct' })[k]):'No repeated mistakes yet';
+  main.innerHTML='<h2 class="lead">'+lead+'</h2><p>'+(top?esc(MISTAKES[top.k].tip):'When students make the same mistake more than once, it will show here.')+'</p>'
+  +(M.length?'<section><h2>What to reteach</h2><p>How many students made each mistake at least '+REPEATED+' times. Tap one to see who, and what to try.</p><ul class="miss">'+M.map(m=>'<li><button type="button" data-m="'+m.k+'" aria-expanded="'+(openMistake===m.k)+'"><span>'+MISTAKES[m.k].name+'</span><span class="bar"><i style="width:'+100*m.who.length/students.length+'%"></i></span><b>'+m.who.length+'</b></button>'+(openMistake===m.k?more(m):'')+'</li>').join('')+'</ul></section>':'')
+  +'<section><h2>Where the class is</h2><p>The level each student is working on now.</p><div class="levels">'+at.map((n,i)=>'<div class="'+(i===6?'end':'')+'"><div class="col"><span>'+n+'</span><i style="height:'+(n/most*92)+'px"></i></div><small>'+(i<6?(i+1)+'<span> · '+LEVELS[i]+'</span>':'Done')+'</small></div>').join('')+'</div></section>'
+  +'<section><h2>Who may need you</h2><p>Students with '+STUCK_TAPS+' or more wrong choices in the level they are on, or who have not played for '+AWAY_DAYS+' days.</p>'+(N.length?'<div class="need">'+(showAll?N:N.slice(0,FEW)).map(([s,why])=>'<button type="button" data-s="'+all.indexOf(s)+'"><b>'+esc(s.name)+'</b>'+why+'</button>').join('')+'</div>'+(N.length>FEW?'<div class="tools" style="margin-top:12px"><button type="button" id="allneed">'+(showAll?'Show fewer':'Show all '+N.length)+'</button></div>':''):'<p>Nobody right now.</p>')+'</section>'
+  +'<section><h2>Every student</h2><p>Stars show the best finish on each level. Tap a name for details.</p><div class="tools"><label class="pick">Sort by <select id="sort"><option value="name">Name</option><option value="least">Least progress</option><option value="most">Most progress</option><option value="wrong">Most wrong choices</option></select></label><button type="button" id="copy">Copy table</button></div><div class="scroll"><table><thead><tr><th class="name">Student</th>'+LEVELS.map((l,i)=>'<th title="'+l+'">Level '+(i+1)+'</th>').join('')+'<th>Stars</th><th>Wrong choices</th><th>Last played</th></tr></thead><tbody>'
+  +sorted().map(s=>'<tr><td class="name"><button type="button" data-s="'+all.indexOf(s)+'">'+esc(s.name)+'</button></td>'+s.stars.map((n,i)=>'<td>'+(n?'<span class="st" aria-label="'+plural(n,'star')+'">'+'★'.repeat(n)+'</span>':i===s.done?'<span class="now">here</span>':'<span class="no">–</span>')+'</td>').join('')+'<td>'+starsOf(s)+' / 18</td><td>'+wrongOf(s)+'</td><td>'+ago(s.last)+'</td></tr>').join('')+'</tbody></table></div></section>';
+  if($('allneed')) $('allneed').onclick=()=>{ showAll=!showAll; draw(); $('allneed').focus(); };
+  $('sort').value=sortBy; $('sort').onchange=e=>{ sortBy=e.target.value; draw(); $('sort').focus(); };
+  $('copy').onclick=async e=>{ const b=e.currentTarget, t=[['Student',...LEVELS,'Stars','Wrong choices','Last played'],...sorted().map(s=>[s.name,...s.stars,starsOf(s),wrongOf(s),s.last?new Date(s.last).toLocaleDateString():''])].map(r=>r.join('\t')).join('\n'); try{ await navigator.clipboard.writeText(t); b.textContent='Copied. Paste it into a spreadsheet'; }catch(x){ b.textContent='This browser blocked copying'; } };
+  main.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ openMistake=openMistake===b.dataset.m?null:b.dataset.m; const k=b.dataset.m; draw(); main.querySelector('[data-m="'+k+'"]').focus(); });
+  main.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>person(all[b.dataset.s]));
+}
+function sorted(){ const by={ name:(a,b)=>a.name.localeCompare(b.name), least:(a,b)=>a.done-b.done||starsOf(a)-starsOf(b), most:(a,b)=>b.done-a.done||starsOf(b)-starsOf(a), wrong:(a,b)=>wrongOf(b)-wrongOf(a) }; return [...students].sort(by[sortBy]); }
+function more(m){ const d=MISTAKES[m.k]; return '<div class="more"><div><b>What it looks like</b><p>'+esc(d.eg)+'</p></div><div><b>Try this</b><p>'+esc(d.tip)+'</p></div><div><b>Who</b><p>'+m.who.map(s=>esc(s.name)+' ('+s.mistakes[m.k].n+')').join(', ')+'</p></div></div>'; }
+function person(s){ const ms=Object.entries(s.mistakes).sort((a,b)=>b[1].n-a[1].n), d=$('who');
+  d.innerHTML='<h2>'+esc(s.name)+'</h2><p>'+(s.done<6?'Working on level '+(s.done+1)+', '+LEVELS[s.done]:'Finished all six levels')+'. '+plural(starsOf(s),'star')+'. Last played '+ago(s.last)+'.</p>'
+  +'<h3>Mistakes</h3>'+(ms.length?'<ul>'+ms.map(([k,m])=>'<li>'+MISTAKES[k].name+': <b>'+(m.n===1?'once':m.n+' times')+'</b>, on level'+(Object.keys(m.acts).length>1?'s ':' ')+Object.keys(m.acts).join(', ').replace(/, (\d)$/,' and $1')+(s.eg[k]?'. Latest: '+esc(s.eg[k]):'')+'.</li>').join('')+'</ul>':'<p>None recorded.</p>')
+  +(ms.length?'<h3>Try this first</h3><p>'+esc(MISTAKES[ms[0][0]].tip)+'</p>':'')+'<button type="button" id="shut">Close</button>'; d.showModal(); $('shut').onclick=()=>d.close(); }
+$('source').onchange=load; $('klass').onchange=()=>{ openMistake=null; draw(); }; $('who').onclick=e=>{ if(e.target===$('who')) $('who').close(); };
+load();
+</script>
+</body>
+</html>
