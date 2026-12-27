@@ -178,6 +178,8 @@
      controls fade to 45% and stop accepting taps. Removing the class
      restores them instantly. Global so every act's cloned DOM can use it. */
   .aq-phase-dim{ opacity:.45; pointer-events:none; transition:opacity .3s ease; }
+  /* Act 5: one shared angle. The pole turns by --tilt and the bags turn back by the same amount, so they always hang straight down. */
+  @property --tilt{ syntax:'<angle>'; inherits:true; initial-value:0deg; }
   /* "Not equal": the equals sign with a slash drawn through it. Shown whenever the two sides are not equal. */
   .aq-ne{ position:relative; display:inline-block; color:#D9533B; font-weight:800; }
   .aq-ne::after{ content:''; position:absolute; left:50%; top:52%; width:.11em; height:.86em; margin:-.43em 0 0 -.055em;
@@ -1389,9 +1391,9 @@
       <!-- ══ SKY ══ -->
       <rect x="0" y="0" width="780" height="360" fill="url(#skyGrad)"/>
 
-      <!-- Sun — quiet, top-left, balances the car entering from the right -->
-      <circle cx="54" cy="44" r="26" fill="#FFD93D" opacity="0.35"/>
-      <circle cx="54" cy="44" r="17" fill="#FFD93D" stroke="#3D2B1F" stroke-width="2.5"/>
+      <!-- Sun — quiet, top-right, balances the car waiting on the left -->
+      <circle cx="726" cy="44" r="26" fill="#FFD93D" opacity="0.35"/>
+      <circle cx="726" cy="44" r="17" fill="#FFD93D" stroke="#3D2B1F" stroke-width="2.5"/>
 
       <!-- Clouds — high above the cable zone (cables live below y≈95) -->
       <g fill="#FFFFFF" opacity="0.75">
@@ -1565,7 +1567,7 @@
 
       <!-- ══ CAR — same anchor, same wheel line, now with a driver
            and a road-trip suitcase. Someone is waiting to cross. ══ -->
-      <g id="car-group" transform="translate(755,148)">
+      <g id="car-group" transform="translate(25,148) scale(-1,1)">
         <ellipse cx="-30" cy="14" rx="32" ry="5" fill="black" opacity="0.18"/>
         <!-- Suitcase strapped to the roof -->
         <rect x="-50" y="-42" width="28" height="12" rx="4" fill="#8B5E3C" stroke="#3D2B1F" stroke-width="2.5"/>
@@ -1817,8 +1819,10 @@
   .stage{background:#dff0ef; border:3px solid var(--ink); border-radius:16px;
     box-shadow:5px 5px 0 var(--ink); padding:6px; margin:6px 0 12px; overflow:hidden;}
   .stage svg{width:100%; height:auto; display:block;}
-  #walkerTilt{transform-box:fill-box; transform-origin:center bottom;
-    transition:transform .55s cubic-bezier(.34,1.2,.5,1);}
+  /* he leans about his feet, at (200,580) */
+  #walkerTilt{transform-origin:0 0; transform:translate(200px,580px) rotate(var(--tilt,0deg)) translate(-200px,-580px);
+    transition:--tilt .55s cubic-bezier(.34,1.2,.5,1);}
+  .bag-hang{transform-origin:0 0; transform:rotate(calc(-1 * var(--tilt,0deg)));}
   /* Cream outline-halo: a tight zero-offset light shadow rings the whole walker
      silhouette (body, pole, bags) so his edge separates from the mid-tone
      buildings in daylight. Touches no path geometry. Two layers = a crisp inner
@@ -1826,7 +1830,7 @@
   #walkerPlace{filter:
     drop-shadow(0 0 2px rgba(251,244,228,0.95))
     drop-shadow(0 0 6px rgba(251,244,228,0.85));}
-  /* bags hang from the pole and ride the tilt with him */
+  /* bags hang from the pole; .bag-hang keeps them upright when it tilts */
   .bag-string{stroke:#6B4D0C; stroke-width:5;}
   .bag-rect{fill:#6B4D0C; stroke:#3D2B1F; stroke-width:4;}
   .bag-rect.lhs{fill:#3E7C6E;} .bag-rect.rhs{fill:#9A7B2E;}
@@ -6721,7 +6725,7 @@ const ACT4_PROBLEMS=[
 let problem=null, equationState=null, interactionState=null;
 let _preLhs=null,_preRhs=null,_pendingOpStr=null,_varPart=null,_coeffPart=null;
 let _preLhsExpr=null,_preRhsExpr=null,_pendingOp=null; // expression snapshots for vertical fractions
-let _carX=755; // will be reset to getCarStartX() on init
+let _carX=25; // will be reset to getCarStartX() on init
 
 function dc(o){return JSON.parse(JSON.stringify(o));}
 
@@ -7169,13 +7173,13 @@ function fishJump(){
 // ══════════════════════════════════════════════════════════
 // CAR ANIMATION
 // ══════════════════════════════════════════════════════════
-function getCarStartX(){ return window.innerWidth<=600 ? 672 : 755; }
-function getCarEndX(){   return window.innerWidth<=600 ?  95 :  80; }
+function getCarStartX(){ return window.innerWidth<=600 ? 108 : 25; }
+function getCarEndX(){   return window.innerWidth<=600 ? 622 : 700; }
 
 function setCarX(x){
   _carX=x;
   const car=document.getElementById('car-group');
-  if(car) car.setAttribute('transform',`translate(${x},148)`);
+  if(car) car.setAttribute('transform',`translate(${x},148) scale(-1,1)`)   // the drawing faces left, so it is mirrored to face right;
 }
 
 function resetCarParked(){
@@ -8208,8 +8212,8 @@ function emitExhaustPuff(){
   if(!svg) return;
 
   // Puff position: rear of car — anchored to _carX so it tracks mobile position too
-  // Car group origin is at (_carX, 148), rear bumper is at x=+4 relative to group
-  const puffX=_carX+5;
+  // Car group origin is at (_carX, 148), and the car is mirrored, so the rear bumper is at x=-4 relative to group
+  const puffX=_carX-5;
   const puffY=148-5;
 
   const circ=document.createElementNS('http://www.w3.org/2000/svg','circle');
@@ -8221,7 +8225,7 @@ function emitExhaustPuff(){
   svg.appendChild(circ);
 
   const dur=900+Math.random()*400;
-  const driftX=12+Math.random()*18;
+  const driftX=-(12+Math.random()*18);
   const driftY=-(8+Math.random()*12);
   const t0=performance.now();
   (function frame(now){
@@ -8964,15 +8968,16 @@ function desiredBags(){
   return out;
 }
 function makeBag(x,label,sideCls){
-  const g=document.createElementNS(SVGNS,'g'); g.setAttribute('class','bag bag-enter');
   const mk=(t,a)=>{const el=document.createElementNS(SVGNS,t);for(const k in a)el.setAttribute(k,a[k]);return el;};
-  g.appendChild(mk('line',{class:'bag-string',x1:x,y1:poleY(x),x2:x,y2:462}));
-  g.appendChild(mk('rect',{class:'bag-rect '+sideCls,x:x-66,y:462,width:132,height:90,rx:16}));
-  const t=mk('text',{class:'bag-text',x:x,y:527,'font-size':label.length>3?46:58}); t.textContent=label;
-  g.appendChild(t);
-  return g;
+  // hook on the pole → part that stays upright → the bag itself, drawn downwards from the hook
+  const hook=mk('g',{transform:'translate('+x+','+poleY(x)+')'}), hang=mk('g',{class:'bag-hang'}), g=mk('g',{class:'bag bag-enter'});
+  g.appendChild(mk('line',{class:'bag-string',x1:0,y1:0,x2:0,y2:50}));
+  g.appendChild(mk('rect',{class:'bag-rect '+sideCls,x:-66,y:50,width:132,height:90,rx:16}));
+  const t=mk('text',{class:'bag-text',x:0,y:115,'font-size':label.length>3?46:58}); t.textContent=label;
+  g.appendChild(t); hang.appendChild(g); hook.appendChild(hang); hook._bag=g;
+  return hook;
 }
-function dropBag(el){ el.setAttribute('class','bag bag-drop'); setTimeout(()=>el&&el.remove(),1000); }
+function dropBag(el){ el._bag.setAttribute('class','bag bag-drop'); setTimeout(()=>el&&el.remove(),1000); }
 function clearBags(){ const l=document.getElementById('bagLayer'); if(l){while(l.firstChild)l.removeChild(l.firstChild);} for(const k in bagEls)delete bagEls[k]; }
 function renderBags(){
   const layer=document.getElementById('bagLayer'); if(!layer) return;
@@ -9056,7 +9061,7 @@ function render(msg,tone){
     else if(op.kind==='mul'){ deg=-11; status='↘ Left dips'; }
   } else if(es.solved){ status='✓ Solved'; }
   else if(is.pulsing){ status='⚖ Level again'; }
-  if(walker) walker.style.transform='rotate('+deg+'deg)';
+  if(walker) walker.style.setProperty('--tilt',deg+'deg');
   if(tiltLabel) tiltLabel.textContent=status;
   // Mouth reacts: confident smirk when level/solved, worried frown whenever he tilts.
   const mouth=document.getElementById('mouth');
