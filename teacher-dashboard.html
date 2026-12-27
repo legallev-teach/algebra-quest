@@ -81,7 +81,7 @@ const MISTAKES={
   other:{ name:'Chose an operation that does not undo it', eg:'x ÷ 3 = 10, and they chose + 3.', tip:'Revisit the pairs: adding and subtracting undo each other; multiplying and dividing undo each other.' },
   naming:{ name:'Named the operation wrongly', eg:'They saw a group being shared out and called it subtracting.', tip:'Act it out with objects and have them describe what happened before they name it.' },
   tipping:{ name:'Moved the scale the wrong way', eg:'One side was too heavy, and they added more to it.', tip:'Ask which side is heavier first, and only then ask what would level it.' },
-  tidy:{ name:'Worked out the tidy-up wrongly', eg:'3x = 27 ÷ 3 was tidied to the wrong number.', tip:'This is arithmetic, not algebra. Short practice with number facts will help more than new equations.' },
+  tidy:{ name:'Worked out the tidy-up wrongly', eg:'3x ÷ 3 = 27 ÷ 3 was tidied to x = 8 instead of x = 9.', tip:'This is arithmetic, not algebra. Short practice with number facts will help more than new equations.' },
   inspect:{ name:'Said a correct line was wrong', eg:'In the castle, they knocked out a brick that was right.', tip:'Have them test each line by putting the value of x back into it.' },
 };
 const OP={ add:'+', sub:'−', mul:'×', div:'÷' };
@@ -103,7 +103,7 @@ function classify(a){
 function summarise(name,klass,records,attempts){
   const s={ name,klass,stars:[0,0,0,0,0,0],wrong:[0,0,0,0,0,0],mistakes:{},eg:{},last:0 };
   for(const r of records){ s.last=Math.max(s.last,r.t||0); if(r.family==='act-complete'&&r.act>=1&&r.act<=6){ const v=r.score||0; s.stars[r.act-1]=Math.max(s.stars[r.act-1],v>=.99?3:v>=.7?2:1); } }
-  for(const a of attempts){ s.last=Math.max(s.last,a.t||0); if(!(a.act>=1&&a.act<=6)) continue; s.wrong[a.act-1]++; const k=classify(a), m=s.mistakes[k]=s.mistakes[k]||{ n:0, acts:{} }; m.n++; m.acts[a.act]=(m.acts[a.act]||0)+1; if(a.chosen&&a.expected&&k!=='naming') s.eg[k]='chose '+a.chosen+' when '+a.expected+' was needed'; }
+  for(const a of attempts){ s.last=Math.max(s.last,a.t||0); if(!(a.act>=1&&a.act<=6)) continue; s.wrong[a.act-1]++; const k=classify(a), m=s.mistakes[k]=s.mistakes[k]||{ n:0, acts:{} }; m.n++; m.acts[a.act]=(m.acts[a.act]||0)+1; if(a.chosen&&a.expected) s.eg[k]='chose '+a.chosen+' when '+a.expected+' was needed'+', on level '+a.act; }
   s.done=0; while(s.done<6&&s.stars[s.done]) s.done++;                 // levels finished in order, the same rule as the map
   return s;
 }
@@ -147,7 +147,8 @@ const FEW=6; let sortBy='name';
 const starsOf=s=>s.stars.reduce((a,b)=>a+b,0), wrongOf=s=>s.wrong.reduce((a,b)=>a+b,0);
 function mistakeList(){ return Object.keys(MISTAKES).map(k=>({ k, who:students.filter(s=>s.mistakes[k]&&s.mistakes[k].n>=REPEATED).sort((a,b)=>b.mistakes[k].n-a.mistakes[k].n) })).filter(m=>m.who.length).sort((a,b)=>b.who.length-a.who.length); }
 function needs(){ const L=[]; for(const s of students){ const here=s.done<6?s.wrong[s.done]:0, d=days(s.last);
-    if(here>=STUCK_TAPS) L.push([s,'May be stuck on '+LEVELS[s.done]+': '+here+' wrong choices so far',0]); else if(d!==null&&d>=AWAY_DAYS&&s.done<6) L.push([s,'Last played '+d+' days ago',1]); }
+    const stuck=here>=STUCK_TAPS, away=d!==null&&d>=AWAY_DAYS&&s.done<6;                       // stuck and away together comes first
+    if(stuck||away) L.push([s,(stuck?'May be stuck on '+LEVELS[s.done]+': '+here+' wrong choices so far':'')+(stuck&&away?'. ':'')+(away?'Last played '+d+' days ago':''),stuck&&away?0:stuck?1:2]); }
   return L.sort((a,b)=>a[2]-b[2]||b[0].wrong[b[0].done]-a[0].wrong[a[0].done]); }
 
 function load(){ const src=SOURCES[$('source').value]; $('noteText').textContent=src.note; all=src.load(); const ks=[...new Set(all.map(s=>s.klass))].sort();
@@ -170,7 +171,9 @@ function draw(){
   main.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>person(all[b.dataset.s]));
 }
 function sorted(){ const by={ name:(a,b)=>a.name.localeCompare(b.name), least:(a,b)=>a.done-b.done||starsOf(a)-starsOf(b), most:(a,b)=>b.done-a.done||starsOf(b)-starsOf(a), wrong:(a,b)=>wrongOf(b)-wrongOf(a) }; return [...students].sort(by[sortBy]); }
-function more(m){ const d=MISTAKES[m.k]; return '<div class="more"><div><b>What it looks like</b><p>'+esc(d.eg)+'</p></div><div><b>Try this</b><p>'+esc(d.tip)+'</p></div><div><b>Who</b><p>'+m.who.map(s=>esc(s.name)+' ('+s.mistakes[m.k].n+')').join(', ')+'</p></div></div>'; }
+/* The example comes from this class: the wrong choice that most of these students made. The written example is only for when none was saved. */
+function example(m){ const n={}; m.who.forEach(s=>{ const e=s.eg[m.k]; if(e) n[e]=(n[e]||0)+1; }); const top=Object.entries(n).sort((a,b)=>b[1]-a[1])[0]; return top?'In this class, '+plural(top[1],'student')+' '+top[0]+'.':MISTAKES[m.k].eg; }
+function more(m){ const d=MISTAKES[m.k]; return '<div class="more"><div><b>What it looks like</b><p>'+esc(example(m))+'</p></div><div><b>Try this</b><p>'+esc(d.tip)+'</p></div><div><b>Who</b><p>'+m.who.map(s=>esc(s.name)+' ('+s.mistakes[m.k].n+')').join(', ')+'</p></div></div>'; }
 function person(s){ const ms=Object.entries(s.mistakes).sort((a,b)=>b[1].n-a[1].n), d=$('who');
   d.innerHTML='<h2>'+esc(s.name)+'</h2><p>'+(s.done<6?'Working on level '+(s.done+1)+', '+LEVELS[s.done]:'Finished all six levels')+'. '+plural(starsOf(s),'star')+'. Last played '+ago(s.last)+'.</p>'
   +'<h3>Mistakes</h3>'+(ms.length?'<ul>'+ms.map(([k,m])=>'<li>'+MISTAKES[k].name+': <b>'+(m.n===1?'once':m.n+' times')+'</b>, on level'+(Object.keys(m.acts).length>1?'s ':' ')+Object.keys(m.acts).join(', ').replace(/, (\d)$/,' and $1')+(s.eg[k]?'. Latest: '+esc(s.eg[k]):'')+'.</li>').join('')+'</ul>':'<p>None recorded.</p>')

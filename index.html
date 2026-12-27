@@ -799,24 +799,24 @@
     /* Scale scene — auto-height keeps the drawing's true shape (see Act 5 pattern).
        No fixed pixel height, so the scene can never clip the buttons below it. */
     .scale-scene{height:auto;}
-    .scale-svg  {height:auto;}
+    .scale-svg  {height:auto;width:88%;display:block;margin:0 auto;}
 
     /* Working line */
     .working-line{font-size:18px;padding:8px 12px;min-height:42px;}
 
-    /* Tiles — 2×2 grid */
+    /* Tiles — one row, so that the side buttons stay on the screen */
     .tiles-row{
       display:grid;
-      grid-template-columns:1fr 1fr;
-      gap:10px;
+      grid-template-columns:repeat(4,1fr);
+      gap:9px;
       width:100%;
-      max-width:300px;
+      max-width:none;
     }
-    .op-tile{width:100%;height:72px;font-size:24px;}
+    .op-tile{width:100%;height:58px;font-size:22px;}
 
     /* Side buttons — full width, taller */
     .sides-row{max-width:100%;gap:10px;}
-    .side-btn{height:58px;font-size:17px;}
+    .side-btn{height:54px;font-size:17px;}
 
     /* Score row */
     .score-badge{font-size:15px;padding:5px 14px;}
@@ -1005,7 +1005,7 @@
   </div>
 
   <div class="score-row">
-    <div class="score-badge">Score: <span id="score-display">—</span></div>
+    <div class="score-badge">First try: <span id="score-display">—</span></div>
     <button class="action-btn" onclick="resetInteraction()">↺ Try again</button>
   </div>
 </div>
@@ -1112,8 +1112,6 @@
   }
 
   /* ── WORKING LINE (kept for compatibility, hidden in Act 4) ── */
-  .working-line{ display:none; }
-
   /* ── WORKING LINE ── */
   .working-line{
     background:white;border:var(--outline);border-radius:var(--radius);
@@ -1239,12 +1237,13 @@
     .act-badge{font-size:13px;padding:3px 10px;}
     .game-area{padding:12px 10px;gap:10px;}
     .prompt-box{font-size:15px;padding:10px 14px;min-height:46px;}
-    .working-rail-svg{height:130px;}
-    .bridge-svg  {height:240px;}
-    .tiles-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:300px;}
-    .op-tile{width:100%;height:72px;font-size:24px;}
+    /* shorter pictures and one row of tiles, so that the side buttons stay on the screen */
+    .working-rail-svg{height:100px;}
+    .bridge-svg  {height:165px;overflow:hidden;margin-bottom:0;}
+    .tiles-row{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;width:100%;max-width:none;}
+    .op-tile{width:100%;height:58px;font-size:22px;}
     .sides-row{max-width:100%;gap:10px;}
-    .side-btn{height:58px;font-size:17px;}
+    .side-btn{height:54px;font-size:17px;}
     .score-badge{font-size:15px;padding:5px 14px;}
     .celebration-card{padding:28px 24px;}
     .celebration-title{font-size:28px;}
@@ -1545,7 +1544,7 @@
   </div>
 
   <div class="score-row">
-    <div class="score-badge">Score: <span id="score-display">—</span></div>
+    <div class="score-badge">First try: <span id="score-display">—</span></div>
     <button class="action-btn" onclick="resetInteraction()">↺ Try again</button>
   </div>
 </div>
@@ -1786,6 +1785,22 @@
   /* night sky twinkle */
   #sceneSvg .star{animation:twinkle 3.2s ease-in-out infinite;}
   @keyframes twinkle{0%,100%{opacity:.2} 50%{opacity:1}}
+  /* Phones: the picture is cropped below the walker and spare lines are hidden, so that the buttons stay on the screen */
+  @media (max-width:600px){
+    body{padding:0;}
+    h1,.sub,.panel .label{display:none;}
+    .panel{margin:10px 10px 12px; padding:9px 12px;}
+    .picker{margin-bottom:2px;}
+    .eq{padding:2px 0 4px; font-size:28px;}
+    .stage{margin:2px 0 6px; padding:4px;}
+    .stage svg{height:clamp(118px,21vh,180px);}
+    .tiltlabel{margin-top:0;}
+    .hint{margin-top:4px; padding:6px 10px; line-height:1.35;}
+    .row{margin-top:0;} .row + .row{margin-top:8px;}
+    .row button{min-height:44px; padding:8px 11px;}
+    #opRow button{flex:1; font-size:18px;}
+    #applyL,#applyR{flex:1 1 40%;}
+  }
 </style>
   <h1>Act 5 — The Tightrope</h1>
   <p class="sub">Two-step equations · keep the walker level by undoing one layer at a time.</p>
@@ -1796,7 +1811,7 @@
     <div class="eq" id="eqDisplay">—</div>
 
     <div class="stage">
-      <svg viewBox="0 0 820 500" xmlns="http://www.w3.org/2000/svg" id="sceneSvg">
+      <svg viewBox="0 0 820 500" preserveAspectRatio="xMidYMin slice" xmlns="http://www.w3.org/2000/svg" id="sceneSvg">
         <defs>
           <radialGradient id="hazeGrad" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stop-color="#E4F0F7" stop-opacity="0.55"/>
@@ -2897,8 +2912,14 @@ const AQ = (function(){
     const submit = () => {
       const v = (inp && inp.value || '').trim();
       if(!v){ if(inp) inp.focus(); return; }
+      // "Form 1B", "1 b" and "1B" are the same class, so they are saved the same way
+      const k = (cls && cls.value || '').toUpperCase().replace(/\bFORM\b/g,'').replace(/(\d)\s+/g,'$1').replace(/\s+/g,' ').trim();
+      const ask = panel.querySelector('#aq-class-ask');
+      if(ask) ask.style.display = k ? 'none' : 'block';
+      if(ask) ask.hidden = !!k;
+      if(!k){ if(cls) cls.focus(); return; }
       flight.setStudent(v);
-      flight.setKlass((cls && cls.value || '').trim());
+      flight.setKlass(k);
       goMap();
     };
     if(go) go.addEventListener('click', submit);
@@ -3801,7 +3822,8 @@ window.aqScrollPastPicker = aqScrollPastPicker;
     <label for="aq-name">What's your name?</label>
     <input id="aq-name" type="text" maxlength="24" autocomplete="off" placeholder="Type your name">
     <label for="aq-class">Class</label>
-    <input id="aq-class" type="text" maxlength="16" autocomplete="off" placeholder="e.g. Form 1B">
+    <input id="aq-class" type="text" maxlength="16" autocomplete="off" placeholder="e.g. 1B" aria-describedby="aq-class-ask">
+    <small id="aq-class-ask" role="alert" hidden style="display:none;color:#A93226;font-weight:800;margin:-4px 0 8px">Type your class too, like 1B.</small>
     <button id="aq-name-go">Begin the climb →</button>
   </div>`;
   document.body.appendChild(t);
@@ -3869,6 +3891,10 @@ const ROUND_TEMPLATES = [
   {family:'div', start:9, op:{kind:'div', value:3}},
 ];
 
+
+/* First-try stars: a wrong tap never blocks the student, but only a first-try answer counts towards the stars. */
+function missed(){ state.missed=true; try{ const cp=__aqCtx.loadCheckpoint(); if(cp){ cp.missed=true; __aqCtx.saveCheckpoint(cp); } }catch(e){} }
+function firstTryLine(){ return state.score===state.total ? 'You got every one right on your first try!' : !state.score ? 'You stayed with it and finished. Play again, and see how many you can get right on the first try.' : `You got ${state.score} of ${state.total} right on your first try. Play again if you want more stars.`; }
 function logResult(rec){
   // the shell's recorder stamps student + class on every row
   try{ __aqCtx.recordResult(Object.assign({act:1}, rec)); }catch(e){}
@@ -3882,11 +3908,9 @@ const state = {
 function buildSession(){
   const emojis = shuffle(POOL).slice(0, ROUND_TEMPLATES.length);
   state.rounds = shuffle(ROUND_TEMPLATES).map((t,i)=>({...t, emoji:emojis[i]}));
-  const kinds=['add','sub','mul','div'];
-  state.symbolic = [];
-  for(let i=0;i<6;i++){
-    state.symbolic.push({kind:kinds[i%4], value:2+Math.floor(Math.random()*8)});
-  }
+  // every operation once, two of them again, in an order that nobody can predict
+  const kinds=shuffle(['add','sub','mul','div']);
+  state.symbolic = shuffle([...kinds, kinds[0], kinds[1]]).map(kind=>({kind, value:2+Math.floor(Math.random()*8)}));
 }
 
 function renderProgress(){
@@ -4074,7 +4098,7 @@ function renderIntro(){
 // OBJECT ROUND
 // ══════════════════════════════════════════════════════════
 function startObjectRound(){
-  state.phase='object'; state.step='identify'; renderProgress();
+  state.phase='object'; state.step='identify'; state.missed=false; renderProgress();
   // Item 9: bookmark this exact session (rounds were shuffled once — save them so resume shows the SAME questions)
   try{ __aqCtx.saveCheckpoint({phase:'object', rounds:state.rounds, symbolic:state.symbolic, roundIdx:state.roundIdx, symIdx:0, score:state.score, total:state.total}); }catch(e){}
   root().innerHTML=`
@@ -4118,6 +4142,7 @@ function checkIdentify(kind, btn){
     aqTimeout(askUndo,1000);
   } else {
     btn.classList.add('wrong');
+    missed();
     try{ __aqCtx.recordAttempt({family:'undo-identify', kind:r.op.kind, chosen:opWord(kind), expected:opWord(r.op.kind)}); }catch(e){}
     const p=document.getElementById('prompt');
     const hint = r.op.kind==='add' ? 'one more batch joined the pile' :
@@ -4167,8 +4192,8 @@ function checkUndo(op, inv, btn){
                             `Back to ${r.start}! What was taken away is added back.`;
       pp.textContent=teach;
       pp.className='prompt-box success';
-      state.score++; state.total++;
-      logResult({family:'undo-object', kind:r.op.kind, correct:true, score:1});
+      if(!state.missed) state.score++; state.total++;
+      logResult({family:'undo-object', kind:r.op.kind, correct:!state.missed, score:state.missed?0:1});
       // Student-paced: the teach line is the lesson, so THEY decide when they've read it.
       const ans=document.getElementById('answers');
       if(ans){
@@ -4183,6 +4208,7 @@ function checkUndo(op, inv, btn){
     });
   } else {
     btn.classList.add('wrong');
+    missed();
     try{ __aqCtx.recordAttempt({family:'undo-object', kind:r.op.kind, chosen:opSym(op), expected:opSym(inv)}); }catch(e){}
     const p=document.getElementById('prompt');
     const why = op.kind===r.op.kind ? 'That repeats the move — it does it again, not undo it.'
@@ -4223,6 +4249,7 @@ function askSymbolic(){
   // Item 9: bookmark position within the symbolic run
   try{ __aqCtx.saveCheckpoint({phase:'symbolic', rounds:state.rounds, symbolic:state.symbolic, roundIdx:state.roundIdx, symIdx:state.symIdx, score:state.score, total:state.total}); }catch(e){}
   renderProgress();
+  state.missed=false;
   const q=state.symbolic[state.symIdx];
   const inv=inverseOf(q);
   root().innerHTML=`
@@ -4246,12 +4273,13 @@ function checkSymbolic(op, inv, btn){
     const p=document.getElementById('prompt');
     p.innerHTML=`Right — <b>${opSym(inv)}</b> undoes <b>${opSym(state.symbolic[state.symIdx])}</b>.`;
     p.className='prompt-box success';
-    state.score++; state.total++;
-    logResult({family:'undo-symbolic', kind:state.symbolic[state.symIdx].kind, correct:true, score:1});
+    if(!state.missed) state.score++; state.total++;
+    logResult({family:'undo-symbolic', kind:state.symbolic[state.symIdx].kind, correct:!state.missed, score:state.missed?0:1});
     state.symIdx++;
     aqTimeout(askSymbolic,900);
   } else {
     btn.classList.add('wrong');
+    missed();
     try{ __aqCtx.recordAttempt({family:'undo-symbolic', kind:state.symbolic[state.symIdx].kind, chosen:opSym(op), expected:opSym(inv)}); }catch(e){}
     const p=document.getElementById('prompt');
     p.textContent='Not the opposite — try the move that reverses it.';
@@ -4277,6 +4305,7 @@ function startDone(){
       <div class="card-body">
         You proved that every operation has an opposite.<br>
         That's the key that unlocks everything ahead.<br><br>
+        ${firstTryLine()}<br><br>
         <b>Next: Act 2 — Balance Keeper.</b><br>
         Now you'll learn the other half: keeping both sides equal.
       </div>
@@ -4307,6 +4336,7 @@ function startDone(){
       if(state.roundIdx>=state.rounds.length) state.roundIdx=0;   // defensive: stale/odd bookmark
       startObjectRound();
     }
+    state.missed=!!cp.missed;
   } else {
     try{ __aqCtx.clearCheckpoint(); }catch(e){}
     buildSession();
@@ -4376,6 +4406,10 @@ function tiltFor(L,R){
 }
 
 // ── flight record (shared shape) ──
+
+/* First-try stars: a wrong tap never blocks the student, but only a first-try answer counts towards the stars. */
+function missed(){ state.missed=true; try{ const cp=__aqCtx.loadCheckpoint(); if(cp){ cp.missed=true; __aqCtx.saveCheckpoint(cp); } }catch(e){} }
+function firstTryLine(){ return state.score===state.total ? 'You got every one right on your first try!' : !state.score ? 'You stayed with it and finished. Play again, and see how many you can get right on the first try.' : `You got ${state.score} of ${state.total} right on your first try. Play again if you want more stars.`; }
 function logResult(rec){
   // the shell's recorder stamps student + class on every row
   try{ __aqCtx.recordResult(Object.assign({act:2}, rec)); }catch(e){}
@@ -4519,7 +4553,7 @@ function startRound(){
   state.thief  = THIEVES[Math.floor(Math.random()*THIEVES.length)];
   state.obj    = isA ? OBJSET[Math.floor(Math.random()*OBJSET.length)]
                      : ['🍪','🟦','🪙','🍬'][Math.floor(Math.random()*4)];
-  state.awaiting=false;
+  state.awaiting=false; state.missed=false;
   document.getElementById('controls').innerHTML='';
 
   if(isA){
@@ -4531,7 +4565,7 @@ function startRound(){
   // start balanced
   drawItems('left', state.L);
   drawItems('right', state.R);
-  setTilt(state.L, state.R);
+  setTiltC(state.L, state.R);
   setPrompt('Both sides are equal — watch what happens…', 'highlight');
 
   // beat: the thief strikes the LEFT side
@@ -4546,7 +4580,7 @@ function startRound(){
     aqTimeout(()=>{
       state.L -= state.take;
       drawItems('left', state.L);
-      setTilt(state.L, state.R);
+      setTiltC(state.L, state.R);
       const tookWhat = state.isPile ? `${state.take} pile${state.take>1?'s':''}` : `${state.take} of them`;
       setPrompt(`${state.thief.verb} ${tookWhat} ${state.thief.emoji} from the left! It tips. Make it level again.`, 'warning');
       showAction();
@@ -4555,17 +4589,48 @@ function startRound(){
   }, 1100);
 }
 
+// The first round only shows the idea, so it has one button. After that the student decides:
+// the same change, the opposite change, or the wrong amount.
 function showAction(){
-  const c=document.getElementById('controls');
-  const label = state.isPile ? `Take ${state.take} pile${state.take>1?'s':''} from the right` : `Take ${state.take} from the right`;
-  c.innerHTML=`<button class="big-btn coral" id="matchBtn">${label} ↘</button>`;
-  document.getElementById('matchBtn').onclick=matchRight;
+  const c=document.getElementById('controls'), n=state.take;
+  const say=o=>`${o.add?'Add':'Take'} ${o.n}${state.isPile?` pile${o.n>1?'s':''}`:''} ${o.add?'to':'from'} the right`;
+  const guided=state.mode==='A' && state.idx===0;
+  const opts=guided ? [{n, ok:true}] : shuffle([{n, ok:true}, {n, add:true}, {n:n>1?n-1:2}]);
+  c.innerHTML='';
+  opts.forEach(o=>{
+    const b=document.createElement('button');
+    b.className='big-btn'+(o.add?'':' coral'); b.textContent=say(o)+(o.add?' ↗':' ↘');
+    b.onclick=()=>o.ok?matchRight():wrongMatch(o);
+    c.appendChild(b);
+  });
+}
+function lockControls(off){ document.querySelectorAll('#controls button').forEach(b=>b.disabled=off); }
+
+// A wrong choice really happens on the scale, so the student sees why. Then the piles go back.
+function wrongMatch(o){
+  if(!state.awaiting) return;
+  state.awaiting=false; lockControls(true); missed();
+  try{ __aqCtx.recordAttempt({family:'balance-match', side:'right', chosen:(o.add?'+':'−')+o.n, expected:'−'+state.take}); }catch(e){}
+  const before=state.R;
+  if(!o.add){ const kids=[...document.getElementById('items-right').children]; for(let i=0;i<o.n;i++){ const k=kids[kids.length-1-i]; if(k) k.classList.add('leave'); } }
+  aqTimeout(()=>{
+    state.R += o.add?o.n:-o.n;
+    drawItems('right', state.R); setTiltC(state.L, state.R);
+    setPrompt(o.add ? 'Now the right is even heavier. Look at what happened to the left.'
+      : o.n<state.take ? `Closer, but not level. The left lost ${state.take}, and the right lost only ${o.n}.`
+      : `Now the right is too light. The left lost ${state.take}, but the right lost ${o.n}.`, 'warning');
+    aqTimeout(()=>{
+      state.R=before; drawItems('right', state.R); setTiltC(state.L, state.R);
+      setPrompt(`Here it is again, as it was. The left lost ${state.take}. What should happen on the right?`, 'highlight');
+      lockControls(false); state.awaiting=true;
+    }, 2600);
+  }, 520);
 }
 
 function matchRight(){
   if(!state.awaiting) return;
   state.awaiting=false;
-  document.getElementById('matchBtn').disabled=true;
+  lockControls(true);
   const el=document.getElementById('items-right');
   const kids=[...el.children];
   for(let i=0;i<state.take;i++){
@@ -4577,12 +4642,12 @@ function matchRight(){
   aqTimeout(()=>{
     state.R -= state.take;
     drawItems('right', state.R);
-    setTilt(state.L, state.R);
+    setTiltC(state.L, state.R);
     const balanced = state.L===state.R;
     if(balanced){
       setPrompt('Level again! Both sides changed the same way, so they stay equal. ⚖️', 'success');
-      state.score++; state.total++;
-      logResult({family: state.isPile?'balance-piles':'balance-objects', correct:true, score:1});
+      if(!state.missed) state.score++; state.total++;
+      logResult({family: state.isPile?'balance-piles':'balance-objects', correct:!state.missed, score:state.missed?0:1});
       aqTimeout(nextRound, 1700);
     } else {
       setPrompt('Hmm — not level yet.', 'warning');
@@ -4664,6 +4729,7 @@ function startRoundC(){
   state.phase='playC'; renderProgress();
   // Item 9: bookmark (Phase C)
   try{ __aqCtx.saveCheckpoint({mode:'C', idx:state.idx, score:state.score, total:state.total}); }catch(e){}
+  state.missed=false;
   const cfg=ROUNDS_C[state.idx];
   state.isPile=true;                       // Phase C always uses numbered piles
   state.V=cfg.V; state.take=cfg.amount;
@@ -4726,6 +4792,7 @@ function answerC(choice){
 
   if(choice!==correct){
     // Wrong move: actually apply it so the scale tips further the wrong way — the imbalance IS the feedback.
+    missed();
     try{ __aqCtx.recordAttempt({family:'balance-notice', side, chosen:choice, expected:(choice==='take'?'add':'take')}); }catch(e){}
     if(choice==='take'){
       const kids=[...document.getElementById(sideId).children];
@@ -4772,8 +4839,8 @@ function answerC(choice){
     drawItems(side, side==='left'?state.L:state.R);
     setTiltC(state.L, state.R);
     setPrompt('Level again! You undid exactly what changed. \u2696\uFE0F', 'success');
-    state.score++; state.total++;
-    logResult({family:'balance-notice', correct:true, score:1});
+    if(!state.missed) state.score++; state.total++;
+    logResult({family:'balance-notice', correct:!state.missed, score:state.missed?0:1});
     aqTimeout(nextRoundC, 1700);
   }, 520);
 }
@@ -4792,9 +4859,10 @@ function startTeaching(){
       <div class="card-title">This is what equations are</div>
       <div class="card-body" style="text-align:left">
         The <b>=</b> sign means both sides are equal.<br><br>
-        If something changes one side, you must do the <b>same</b> to the other —
-        or the <b>=</b> becomes a lie.<br><br>
-        That single rule is the whole secret to solving equations. You already know it.
+        When one side changes, there are two ways to make the sides equal again.
+        You can <b>undo</b> the change, or do the <b>same</b> to the other side.<br><br>
+        When you solve an equation, you change one side on purpose.
+        So you must do the same to the other side.
       </div>
       <button class="big-btn" id="doneBtn">I've got it ▶</button>
     </div>`;
@@ -4814,6 +4882,7 @@ function startDone(){
       <div class="stars">${stars}</div>
       <div class="card-body">
         You can keep a scale balanced — change one side, match the other.<br><br>
+        ${firstTryLine()}<br><br>
         <b>Next: Act 3 — The Scale.</b><br>
         Now a mystery weight appears, and you'll find its value.
       </div>
@@ -5015,6 +5084,7 @@ function rushEnd(){
     state.mode=cp.mode; state.idx=cp.idx; state.score=cp.score|0; state.total=cp.total|0;
     document.getElementById('root').innerHTML='';
     if(cp.mode==='C') startRoundC(); else startRound();
+    state.missed=!!cp.missed;
   } else {
     try{ __aqCtx.clearCheckpoint(); }catch(e){}
     renderIntro();
@@ -5217,7 +5287,7 @@ function loadProblem(p){
   equationState=freshEquationState(p);
   interactionState=freshInteractionState(p);
   _preLhs=null;_preRhs=null;_pendingOpStr=null;_varPart=null;_constPart=null;
-  document.getElementById('score-display').textContent='—';
+  document.getElementById('score-display').textContent=_aq_tally();
   const goalVar=document.getElementById('goal-var');
   if(goalVar) goalVar.textContent=p.variable;
   renderAll();
@@ -5237,6 +5307,7 @@ function applyLeft(){
   // For one-step additive equations, only the exact inverse is accepted on the left.
   // A move like +3 on n+5=17 would mutate the equation into an unrecoverable game state.
   if(op.kind==='add' && !isCorrect){
+    _aq_missed.add(problem.id);
     try{ __aqCtx.recordAttempt({family:'scale', problem:problem.id, side:'left', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     const correctStr=opLabel(correctInv);
     setPrompt(
@@ -5251,6 +5322,7 @@ function applyLeft(){
   // Block truly unsupported moves (no change to LHS)
   const candidateLhs=applyOpToExpr(equationState.lhs,op);
   if(JSON.stringify(candidateLhs)===JSON.stringify(equationState.lhs)){
+    _aq_missed.add(problem.id);
     try{ __aqCtx.recordAttempt({family:'scale', problem:problem.id, side:'left', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     setPrompt("That operation doesn't work on the left side. Try another!",'warning');
     shakeTiles();return;
@@ -5302,6 +5374,7 @@ function applyRight(){
   // _pendingOpStr holds the op that was applied to the left.
   // If the student picked a different op for the right, reject it.
   if(!isCorrect){
+    _aq_missed.add(problem.id);
     try{ __aqCtx.recordAttempt({family:'scale', problem:problem.id, side:'right', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     const correctStr=opLabel(correctInv);
     setPrompt(
@@ -5504,8 +5577,7 @@ function setPhaseDim(on){
 function afterResolve(){
   if(interactionState.wrappersRemaining.length===0&&isSolved(equationState)){
     equationState.solved=true;
-    const score=scoreQuestion(interactionState.steps,interactionState.scaffoldShown,
-      interactionState.wrongOrderAttempt,true);
+    const score=_aq_missed.has(problem.id)?0:1;      // 1 = right on the first try
     _aq_recordSolve(problem.id, score);
 
     // Build teaching moment text from the op and variable
@@ -5540,7 +5612,7 @@ function resetInteraction(){
   equationState=freshEquationState(problem);
   interactionState=freshInteractionState(problem);
   _preLhs=null;_preRhs=null;_pendingOpStr=null;_varPart=null;_constPart=null;
-  document.getElementById('score-display').textContent='—';
+  document.getElementById('score-display').textContent=_aq_tally();
   renderAll();
   setPanLabels_idle();
   setWorkingLine_idle();
@@ -6247,12 +6319,14 @@ function shakeTiles(){
 // ══════════════════════════════════════════════════════════
 // CELEBRATION
 // ══════════════════════════════════════════════════════════
+function _aq_tally(){ return _aq_solvedIds.size ? _aq_solvedScores.filter(s=>s===1).length+' of '+_aq_solvedIds.size : '—'; }
 function showCelebration(score){
   document.getElementById('cel-eq').textContent=problem.variable+' = '+equationState.rhs.value;
-  document.getElementById('cel-stars').textContent=score===1.0?'⭐⭐⭐':score>=0.5?'⭐⭐':'⭐';
+  document.getElementById('cel-stars').textContent=score===1?'⭐⭐⭐':'⭐';
   document.getElementById('cel-score').textContent=
-    score===1.0?'Perfect — full marks!':score>=0.5?'Good — keep practising!':'You got there — try for a cleaner path!';
-  document.getElementById('score-display').textContent=Math.round(score*20)+' / 20';
+    _aq_actComplete?(_aq_solvedScores.includes(1)?'You got '+_aq_tally()+' right on your first try.':'You stayed with it and finished. Play again, and look carefully before each choice.')
+    :score===1?'Right on your first try!':'You got there, and both sides are equal. Look carefully before you choose on the next one.';
+  document.getElementById('score-display').textContent=_aq_tally();
   // Concept line: name WHY it worked on the first solve and again at the finish.
   // Middle solves stay clean so the message doesn't wear out.
   const concept=document.getElementById('cel-concept');
@@ -6313,11 +6387,13 @@ function setActiveProb(id){
 
 /* ---- Act-complete tracking (added at merge; standalone never persisted) ---- */
 const _aq_solvedIds = new Set();
+const _aq_missed = new Set();       // problems with a wrong choice: they stay solved, but do not count as first-try
 const _aq_solvedScores = [];
 let _aq_actComplete = false;
 function _aq_recordSolve(probId, score){
+  if(_aq_solvedIds.has(probId)) return;             // solving it again is practice; the first result stands
   // per-question record -> Flight Record accuracy
-  try{ __aqCtx.recordResult({ family:'scale', problem:probId, correct:true, score:score }); }catch(e){}
+  try{ __aqCtx.recordResult({ family:'scale', problem:probId, correct:score===1, score:score }); }catch(e){}
   _aq_solvedIds.add(probId);
   _aq_solvedScores.push(score);
   if(!_aq_actComplete && _aq_solvedIds.size >= ACT3_PROBLEMS.length){
@@ -6327,7 +6403,7 @@ function _aq_recordSolve(probId, score){
     try{ __aqCtx.clearCheckpoint(); }catch(e){}   // Item 9: finished — a replay starts clean
   } else {
     // Item 9: bookmark which scales are balanced so Back never loses them
-    try{ __aqCtx.saveCheckpoint({ solved:Array.from(_aq_solvedIds), scores:_aq_solvedScores.slice() }); }catch(e){}
+    try{ __aqCtx.saveCheckpoint({ solved:Array.from(_aq_solvedIds), scores:_aq_solvedScores.slice(), missed:Array.from(_aq_missed) }); }catch(e){}
   }
 }
 
@@ -6351,6 +6427,7 @@ updateViewBox();
   const valid = cp && Array.isArray(cp.solved) && cp.solved.length>0 && cp.solved.length<ACT3_PROBLEMS.length;
   if(valid && confirm('Welcome back! You already balanced '+cp.solved.length+' of '+ACT3_PROBLEMS.length+' scales.\n\nOK = continue  ·  Cancel = start fresh')){
     cp.solved.forEach(function(id){ if(ACT3_PROBLEMS.some(p=>p.id===id)) _aq_solvedIds.add(id); });
+    (Array.isArray(cp.missed)?cp.missed:[]).forEach(function(id){ _aq_missed.add(id); });
     (Array.isArray(cp.scores)?cp.scores:[]).forEach(function(s){ if(typeof s==='number') _aq_solvedScores.push(s); });
     const next = ACT3_PROBLEMS.find(p=>!_aq_solvedIds.has(p.id)) || ACT3_PROBLEMS[0];
     setActiveProb(next.id);
@@ -7644,8 +7721,7 @@ function setPhaseDim(on){
 function afterResolve(){
   if(interactionState.wrappersRemaining.length===0&&isSolved(equationState)){
     equationState.solved=true;
-    const score=scoreQuestion(interactionState.steps,interactionState.scaffoldShown,
-      interactionState.wrongOrderAttempt,true);
+    const score=_aq_missed.has(problem.id)?0:1;      // 1 = right on the first try
     _aq_recordSolve(problem.id, score);
 
     const v=problem.variable;
@@ -7689,7 +7765,7 @@ function loadProblem(p){
   _preLhs=null;_preRhs=null;_pendingOpStr=null;_varPart=null;_coeffPart=null;
   _preLhsExpr=null;_preRhsExpr=null;_pendingOp=null;
   setPhaseDim(false);  // Fix B: fresh problem always starts with live controls
-  document.getElementById('score-display').textContent='—';
+  document.getElementById('score-display').textContent=_aq_tally();
   const goalVar=document.getElementById('goal-var');
   if(goalVar) goalVar.textContent=p.variable;
   // Reset car position
@@ -7715,6 +7791,7 @@ function applyLeft(){
   const isCorrect=opsEqual(op,correctInv);
 
   if(!isCorrect){
+    _aq_missed.add(problem.id);
     try{ __aqCtx.recordAttempt({family:'bridge', problem:problem.id, side:'left', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     const correctStr=opLabel(correctInv);
     setPrompt(
@@ -7727,6 +7804,7 @@ function applyLeft(){
 
   const candidateLhs=applyOpToExpr(equationState.lhs,op);
   if(JSON.stringify(candidateLhs)===JSON.stringify(equationState.lhs)){
+    _aq_missed.add(problem.id);
     try{ __aqCtx.recordAttempt({family:'bridge', problem:problem.id, side:'left', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     setPrompt("That operation doesn't change the left side. Try another!",'warning');
     shakeTiles();return;
@@ -7760,6 +7838,7 @@ function applyRight(){
   const isCorrect=opsEqual(op,correctInv);
 
   if(!isCorrect){
+    _aq_missed.add(problem.id);
     try{ __aqCtx.recordAttempt({family:'bridge', problem:problem.id, side:'right', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     const correctStr=opLabel(correctInv);
     setPrompt(
@@ -7791,7 +7870,7 @@ function resetInteraction(){
   interactionState=freshInteractionState(problem);
   _preLhs=null;_preRhs=null;_pendingOpStr=null;_varPart=null;_coeffPart=null;
   _preLhsExpr=null;_preRhsExpr=null;_pendingOp=null;
-  document.getElementById('score-display').textContent='—';
+  document.getElementById('score-display').textContent=_aq_tally();
   resetCarParked();
   setBridgeState(problem.eqType==='div'?'incomplete':'sagging');
   showGhost('left',false);
@@ -7823,8 +7902,8 @@ function buildTiles(inv){
       if(c.value!==0&&!tiles.some(t=>opsEqual(t,c))) tiles.push(c);
     }
   } else if(inv.kind==='div'){
-    // Sign-opposite distractor: ×v but as div
-    tiles.push({kind:'div',value:v});
+    // The common mistake: repeating the × instead of undoing it
+    tiles.push({kind:'mul',value:v});
     const cands=[
       {kind:'mul',value:v+1},{kind:'mul',value:v-1>0?v-1:v+2},
       {kind:'add',value:v},{kind:'div',value:v+1},
@@ -8129,12 +8208,14 @@ function dismissSideInfo(){
 // ══════════════════════════════════════════════════════════
 // CELEBRATION
 // ══════════════════════════════════════════════════════════
+function _aq_tally(){ return _aq_solvedIds.size ? _aq_solvedScores.filter(s=>s===1).length+' of '+_aq_solvedIds.size : '—'; }
 function showCelebration(score){
   document.getElementById('cel-eq').textContent=problem.variable+' = '+equationState.rhs.value;
-  document.getElementById('cel-stars').textContent=score===1.0?'⭐⭐⭐':score>=0.5?'⭐⭐':'⭐';
+  document.getElementById('cel-stars').textContent=score===1?'⭐⭐⭐':'⭐';
   document.getElementById('cel-score').textContent=
-    score===1.0?'Perfect — full marks!':score>=0.5?'Good — keep practising!':'You got there — try for a cleaner path!';
-  document.getElementById('score-display').textContent=Math.round(score*20)+' / 20';
+    _aq_actComplete?(_aq_solvedScores.includes(1)?'You got '+_aq_tally()+' right on your first try.':'You stayed with it and finished. Play again, and look carefully before each choice.')
+    :score===1?'Right on your first try!':'You got there, and both sides are equal. Look carefully before you choose on the next one.';
+  document.getElementById('score-display').textContent=_aq_tally();
   document.getElementById('celebration').classList.add('show');
   // on the act-completing solve, relabel the button as a clear finish beat
   try{
@@ -8181,11 +8262,13 @@ function setActiveProb(id){
 
 /* ---- Act-complete tracking (added at merge; standalone never persisted) ---- */
 const _aq_solvedIds = new Set();
+const _aq_missed = new Set();       // problems with a wrong choice: they stay solved, but do not count as first-try
 const _aq_solvedScores = [];
 let _aq_actComplete = false;
 function _aq_recordSolve(probId, score){
+  if(_aq_solvedIds.has(probId)) return;             // solving it again is practice; the first result stands
   // per-question record -> Flight Record accuracy
-  try{ __aqCtx.recordResult({ family:'bridge', problem:probId, correct:true, score:score }); }catch(e){}
+  try{ __aqCtx.recordResult({ family:'bridge', problem:probId, correct:score===1, score:score }); }catch(e){}
   _aq_solvedIds.add(probId);
   _aq_solvedScores.push(score);
   if(!_aq_actComplete && _aq_solvedIds.size >= ACT4_PROBLEMS.length){
@@ -8195,7 +8278,7 @@ function _aq_recordSolve(probId, score){
     try{ __aqCtx.clearCheckpoint(); }catch(e){}   // Item 9: finished — a replay starts clean
   } else {
     // Item 9: bookmark which bridges are fixed so Back never loses them
-    try{ __aqCtx.saveCheckpoint({ solved:Array.from(_aq_solvedIds), scores:_aq_solvedScores.slice() }); }catch(e){}
+    try{ __aqCtx.saveCheckpoint({ solved:Array.from(_aq_solvedIds), scores:_aq_solvedScores.slice(), missed:Array.from(_aq_missed) }); }catch(e){}
   }
 }
 
@@ -8218,6 +8301,7 @@ resetCarParked();
   const valid = cp && Array.isArray(cp.solved) && cp.solved.length>0 && cp.solved.length<ACT4_PROBLEMS.length;
   if(valid && confirm('Welcome back! You already fixed '+cp.solved.length+' of '+ACT4_PROBLEMS.length+' bridges.\n\nOK = continue  ·  Cancel = start fresh')){
     cp.solved.forEach(function(id){ if(ACT4_PROBLEMS.some(p=>p.id===id)) _aq_solvedIds.add(id); });
+    (Array.isArray(cp.missed)?cp.missed:[]).forEach(function(id){ _aq_missed.add(id); });
     (Array.isArray(cp.scores)?cp.scores:[]).forEach(function(s){ if(typeof s==='number') _aq_solvedScores.push(s); });
     const next = ACT4_PROBLEMS.find(p=>!_aq_solvedIds.has(p.id)) || ACT4_PROBLEMS[0];
     setActiveProb(next.id);
@@ -8528,7 +8612,7 @@ function selectOp(op){
   // reached for the divide. It's a LEGAL move, just a messy one. Flash
   // the mess in a warning the student must acknowledge — do NOT commit it.
   if(is.wrappersRemaining[0] && is.wrappersRemaining[0].kind==='add' && (op.kind==='div'||op.kind==='mul')){
-    is.wrongOrderAttempt=true;                       // flagged for scoring only
+    is.wrongOrderAttempt=true; _aq_missed.add(problem.id);   // flagged for scoring only
     try{ __aqCtx.recordAttempt({family:'tightrope', reason:'wrong-order', problem:problem.id, chosen:opLabel(op), expected:opLabel(getCorrectInverse(is.wrappersRemaining))}); }catch(e){}
     if(op.kind==='div'){ showTrapWarning(); }
     else { render('Undo the outer term first. You CAN multiply now, but it makes the numbers bigger and you’d still have to subtract.','warn'); }
@@ -8591,7 +8675,7 @@ function applyLeft(){
   const correctInv=getCorrectInverse(is.wrappersRemaining);
   const isCorrect=opsEqual(op,correctInv);
   if(!isCorrect && is.wrappersRemaining[0].kind==='add' && op.kind==='div') is.wrongOrderAttempt=true;
-  if(!isCorrect){ try{ __aqCtx.recordAttempt({family:'tightrope', reason:'wrong-operation', problem:problem.id, side:'left', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){} }
+  if(!isCorrect){ _aq_missed.add(problem.id); try{ __aqCtx.recordAttempt({family:'tightrope', reason:'wrong-operation', problem:problem.id, side:'left', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){} }
   // WRITE THE OP IN — do NOT cancel yet. 2x + 3  becomes  2x + 3 − 3
   is.workLeft=workStr(op);
   is.appliedToLeft=true;
@@ -8649,8 +8733,8 @@ function resolveStep(){
     if(is.wrappersRemaining.length===0 && isSolved(equationState)){
       equationState.solved=true;
       is.stepPhase='solved';
-      const score=scoreQuestion(is.steps,is.wrongOrderAttempt,true);
-      render('✔ Solved!  '+problem.variable+' = '+displayExpr(equationState.rhs)+'   ·   score '+score,'good');
+      const score=_aq_missed.has(problem.id)?0:1;       // 1 = right on the first try
+      render('✔ Solved!  '+problem.variable+' = '+displayExpr(equationState.rhs)+(score?'   ·   right on your first try!':''),'good');
       _aq_onSolved(problem,score);   // record + (after a long read beat) advance
     } else {
       is.pendingOp=null; is.appliedToLeft=false; is.appliedToRight=false;
@@ -8881,6 +8965,7 @@ function loadProblem(p){problem=p; resetProblem();}
    pasted into. Guarded so the standalone (no ctx) never throws.
    ════════════════════════════════════════════════════════════════════ */
 const _aq_solvedIds = new Set();
+const _aq_missed = new Set();       // problems with a wrong choice: they stay solved, but do not count as first-try
 const _aq_solvedScores = [];
 let _aq_actComplete = false;
 let _aq_advanceTimer = null;
@@ -8909,7 +8994,7 @@ function _aq_onSolved(p, score){
   _aq_solvedIds.add(p.id);
   _aq_solvedScores.push(score);
   // per-question row for the teacher-facing Flight Record
-  try{ if(typeof __aqCtx!=='undefined') __aqCtx.recordResult({family:'tightrope', problem:p.id, correct:true, score:score}); }catch(e){}
+  try{ if(typeof __aqCtx!=='undefined') __aqCtx.recordResult({family:'tightrope', problem:p.id, correct:score===1, score:score}); }catch(e){}
 
   if(!_aq_actComplete && _aq_solvedIds.size >= PROBLEMS.length){
     _aq_actComplete = true;
@@ -8930,7 +9015,7 @@ function _aq_onSolved(p, score){
     return;
   }
   // Item 9: bookmark which ropes are crossed so Back never loses them
-  try{ if(typeof __aqCtx!=='undefined') __aqCtx.saveCheckpoint({ solved:Array.from(_aq_solvedIds), scores:_aq_solvedScores.slice() }); }catch(e){}
+  try{ if(typeof __aqCtx!=='undefined') __aqCtx.saveCheckpoint({ solved:Array.from(_aq_solvedIds), scores:_aq_solvedScores.slice(), missed:Array.from(_aq_missed) }); }catch(e){}
   _aq_scheduleAdvance(p);
 }
 
@@ -8986,6 +9071,7 @@ document.getElementById('trapOk').onclick=dismissTrapWarning;
   const valid = cp && Array.isArray(cp.solved) && cp.solved.length>0 && cp.solved.length<PROBLEMS.length;
   if(valid && confirm('Welcome back! You already crossed '+cp.solved.length+' of '+PROBLEMS.length+' ropes.\n\nOK = continue  ·  Cancel = start fresh')){
     cp.solved.forEach(function(id){ if(PROBLEMS.some(p=>p.id===id)) _aq_solvedIds.add(id); });
+    (Array.isArray(cp.missed)?cp.missed:[]).forEach(function(id){ _aq_missed.add(id); });
     (Array.isArray(cp.scores)?cp.scores:[]).forEach(function(s){ if(typeof s==='number') _aq_solvedScores.push(s); });
     const next = PROBLEMS.find(p=>!_aq_solvedIds.has(p.id)) || PROBLEMS[0];
     const ni = PROBLEMS.indexOf(next);

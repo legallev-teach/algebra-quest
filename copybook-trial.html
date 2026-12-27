@@ -36,7 +36,7 @@
   .line.win{ background:#D9F5EF; border-radius:10px; }
   .eq.ask{ position:relative; } .eq.ask::before{ content:'?'; position:absolute; left:0; right:0; top:-13px; font-size:15px; color:var(--op); }
   .acts button.answer{ font-size:17px; }
-  .proof{ margin:16px 0 2px; font-size:18px; } .proof b{ color:var(--teal); }
+  .proof{ margin:16px 0 2px; font-size:18px; } .proof b{ color:var(--teal); white-space:nowrap; }
   /* what the page says */
   .say{ border-top:3px solid var(--ink); background:#FFE9B8; padding:9px 14px; min-height:66px; display:flex; align-items:center; font-size:16.5px; } .say.good{ background:#C9F0E8; } .say.lean{ background:#FFD9C2; }
   /* the loose pieces */
@@ -67,8 +67,12 @@
 <script>
 "use strict";
 /* ═══ THE EQUATIONS: a·x + b = c, and the answer ═══
-   friend = a wrong answer that the student is asked to check after their own, so that a check sometimes fails */
-const EQS=[ { a:2,b:4,c:10,x:3 }, { a:3,b:-5,c:7,x:4,friend:5 } ];
+   The third is too big to do in the head, so that writing the working is worth the trouble. */
+const EQS=[ { a:2,b:4,c:10,x:3 }, { a:3,b:-5,c:7,x:4 }, { a:4,b:17,c:65,x:12 } ];
+/* After the second and third equations the student checks a friend's answer to an equation they have not solved.
+   One friend is right and one is wrong, in an order that changes, so nobody can guess. */
+const FRIENDS=[ { a:5,b:3,c:28,x:5,wrong:6 }, { a:6,b:-4,c:20,x:4,wrong:3 } ];
+let friends=[], answerLine=null;
 
 /* A side of a line is a list of pieces, and perhaps a second list under a division bar:  { num:['2','x','+','4'], den:null } */
 const side=(t='',d=null)=>({ num:[...t], den:d===null?null:[...d] }), M='−';
@@ -109,6 +113,7 @@ function judge(){
     if(okL) return { lean, msg:'The line is leaning because only the right side changed. The equals sign says that both sides are worth the same. What must happen on the left?' };
     return { lean, msg:'The line is leaning because the two sides were not changed in the same way. Compare what you did on the left with what you did on the right.' }; }
   const w=wanted(stage); if(L.key===w[0]&&R.key===w[1]) return { ok:true };
+  if(L.key===w[1]&&R.key===w[0]) return stage===3?{ ok:true }:{ msg:'This line is right, but you turned it round. Keep x on the left, so that you can compare it with the line above.' };
   if(L.key===PL.key&&R.key===PR.key) return { msg:tidy?'That is the same line again. Now work out each side.':'That is the same line again. Keep it, and add what will undo the '+(stage?E.a:outer())+' on both sides.' };
   if(tidy){ if(stage===1&&L.key==='1x') return { msg:'Your answer is right, but a step is missing. First tidy the line above, and then show the dividing.' }; return { msg:'This line is true, but it can be made tidier. Work out each side as far as it will go.' }; }
   const next=wanted(stage+1), act=stage?'divides both sides by '+E.a:undoB()+' both sides', end=wanted(3);
@@ -123,7 +128,7 @@ function judgeCheck(){
   const { a,b,c }=E, v=test.v, L=worth(cur.L), R=worth(cur.R), S=cur.L.num.join(''), first=a+'x '+outer(), done=a*v+b;
   if(L.bad==='empty') return { msg:'The left side is still empty. Tap its box, and then build it.' };
   if(cur.R.num.join('')!==''+c||cur.R.den) return { msg:'There is no x on the right side, so it stays '+c+'.' };
-  if(S.includes('x')) return { msg:'The x is still there. Take it out, and put '+v+' in its place.' };
+  if(S.includes('x')) return { msg:'The x is still there. Tap it, press ⌫, and put '+v+' in its place.' };
   if(test.step===0&&new RegExp('(^|\\D)'+a+v+'(\\D|$)').test(S)) return { msg:'This says '+a+v+', which is one number. But '+a+'x means '+a+' × x, so put × between the '+a+' and the '+v+'.' };
   if(L.bad) return judge();
   if(cur.L.den) return { msg:'You do not need a division bar to check. Use the first equation, '+first+'.' };
@@ -180,7 +185,7 @@ function check(){
   if(stage===1){ const n=P.L.num, x=n.indexOf('x'); let s=x; while(s>0&&!/[+−]/.test(n[s-1])) s--; if(s>0) s--; P.cut=(part,i)=>i<s||i>x; }
   if(stage===3) P.cut=(part,i)=>part==='den'||P.L.num[i]!=='x';
   lines.push(cur); cur={ L:side(), R:side() }; focus={ side:'L',part:'num' }; stage++; hint=0;
-  if(stage===4){ lines[lines.length-1].win=true; startCheck(E.x,'Now check your answer: <b>x = '+E.x+'</b>'); say('You have an answer. How can you be sure that it is right? Go back to the first equation, and put '+E.x+' in place of x.','good'); return; }
+  if(stage===4){ answerLine=lines[lines.length-1]; startCheck(E.x,'Now check your answer: <b>x = '+E.x+'</b>'); say('You have an answer. How can you be sure that it is right? Go back to the first equation, and put '+E.x+' in place of x.','good'); return; }
   draw(); say(ASK(),'good');
 }
 function startCheck(v,head){ over=false; test={ v,step:0 }; lines.push({ head },{ L:side(E.a+'x'+(E.b>0?'+':M)+Math.abs(E.b)), R:side(''+E.c) }); cur={ L:side(), R:side(''+E.c) }; focus={ side:'L',part:'num' }; hint=0; tools(true); draw(); }
@@ -191,12 +196,13 @@ function tools(on,...choices){ $('keys').hidden=!on; document.querySelectorAll('
 function decide(){ over=true; draw(); const got=E.a*test.v+E.b, right=got===E.c, last=lines[lines.length-1];
   say('The left side is '+got+' and the right side is '+E.c+'. So is x = '+test.v+' the right answer?');
   const no=()=>say(right?'Look at the last line again. Is '+got+' worth the same as '+E.c+'?':'Look at the last line again. Is '+got+' worth the same as '+E.c+'? The equals sign says that they must be.','');
-  const yes=()=>{ test.step=4; if(right) last.win=true; else last.lean=got>E.c?'L':'R'; draw();
-    if(right) say(got+' = '+E.c+' is true, so x = '+test.v+' is right. You proved it yourself, and nobody had to tell you.','good'); else say(got+' is not worth the same as '+E.c+', so x = '+test.v+' is wrong. Your check caught the mistake.','good');
-    if(right&&E.friend) return tools(false,['Check a friend\'s answer',()=>{ startCheck(E.friend,'A friend says <b>x = '+E.friend+'</b>. Check it.'); say('A friend solved the same equation and got x = '+E.friend+'. Do not solve it again. Just put '+E.friend+' in place of x.'); },1]);
+  const yes=()=>{ test.step=4; if(right) last.win=true; else last.lean=got>E.c?'L':'R'; if(right&&!test.friend) answerLine.win=true; draw();
+    if(right) say(got+' = '+E.c+' is true, so x = '+test.v+' is right. '+(test.friend?'You checked your friend\'s answer without solving the equation.':'You proved it yourself, and nobody had to tell you.'),'good'); else say(got+' is not worth the same as '+E.c+', so x = '+test.v+' is wrong. Your check caught the mistake.','good');
+    if(!test.friend&&eqNo>0) return tools(false,['Check a friend\'s answer',()=>{ const f=friends[eqNo-1], v=f.says; E=f; startCheck(v,'A friend solved this one and got <b>x = '+v+'</b>. Is it right?'); test.friend=true; say('Do not solve this equation. Put '+v+' in place of x, and find out whether your friend is right.'); },1]);
     const more=eqNo<EQS.length-1; tools(false,[more?'Try another one':'Start again',()=>{ eqNo=more?eqNo+1:0; begin(); },1]); };
   tools(false,['Yes, it is right',right?yes:no],['No, it is wrong',right?no:yes]); }
 function begin(){
+  if(!eqNo){ const ok=Math.random()<.5; friends=(Math.random()<.5?[0,1]:[1,0]).map((k,i)=>({ ...FRIENDS[k], says:(i===0)===ok?FRIENDS[k].x:FRIENDS[k].wrong })); }
   E=EQS[eqNo]; lines=[{ L:side(E.a+'x'+(E.b>0?'+':M)+Math.abs(E.b)), R:side(''+E.c) }]; cur={ L:side(), R:side() }; focus={ side:'L',part:'num' }; stage=0; hint=0; over=false; test=null;
   tools(true); draw(); say((eqNo?'':'Tap a piece to use it, or drag it into a box. ')+ASK());
 }
@@ -211,7 +217,8 @@ document.addEventListener('pointerdown',e=>{ if(over) return; const p=e.target.c
 document.addEventListener('pointermove',e=>{ if(!drag) return; if(!drag.g){ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8) return; drag.g=drag.p.cloneNode(true); drag.g.className='pc ghost'+kind(drag.t)+(drag.t==='/'?' op':''); drag.g.removeAttribute('style'); document.body.appendChild(drag.g); if(drag.from) drag.p.classList.add('gone'); }
   drag.g.style.left=e.clientX+'px'; drag.g.style.top=e.clientY+'px'; document.querySelectorAll('.drop').forEach(d=>d.remove()); const s=spot(e.clientX,e.clientY); if(s){ const d=document.createElement('i'); d.className='drop'; s.z.insertBefore(d,[...s.z.querySelectorAll('.pc:not(.gone)')][s.i]||null); } });
 function lift(e){ if(!drag) return; const d=drag; drag=null; document.querySelectorAll('.drop').forEach(n=>n.remove());
-  if(!d.g){ if(e.type==='pointercancel') return; if(d.from){ listOf(d.from.side,d.from.part).splice(d.from.i,1); focus={ side:d.from.side,part:d.from.part,i:d.from.i }; draw(); } else put(d.t,focus.side,focus.part); return; }
+  if(!d.g){ if(e.type==='pointercancel') return; if(d.from){ const n=listOf(d.from.side,d.from.part).length, k=d.from.i+1; focus={ side:d.from.side,part:d.from.part,i:k>=n?undefined:k }; draw(); }        // a tap only moves the orange line to just after that piece; ⌫ or dragging it away removes it
+    else put(d.t,focus.side,focus.part); return; }
   d.g.remove(); const s=e.type==='pointercancel'?null:spot(e.clientX,e.clientY); if(d.from&&e.type!=='pointercancel') listOf(d.from.side,d.from.part).splice(d.from.i,1); if(s) put(d.t,s.side,s.part,s.i); else draw(); }
 document.addEventListener('pointerup',lift); document.addEventListener('pointercancel',lift);
 $('page').addEventListener('click',e=>{ if(over||e.target.closest('.pc')) return; const bar=e.target.closest('#now [data-bar]'); if(bar){ cur[bar.dataset.bar].den=null; focus={ side:bar.dataset.bar,part:'num' }; return draw(); }
