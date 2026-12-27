@@ -332,7 +332,9 @@
   @keyframes slideOut{0%{opacity:1;transform:translateX(0);}100%{opacity:0;transform:translateX(70px);}}
   .obj{font-size:46px;line-height:1;display:inline-block;transition:opacity .4s ease, transform .4s ease;}
   .obj.enter{animation:objPop .4s cubic-bezier(.34,1.56,.64,1);}
-  .obj.leave{opacity:0;transform:scale(.3) translateY(-10px);}
+  .obj.leave{animation:slideOut .9s ease-in forwards;}      /* subtracting: the batch really travels off to the side */
+  .obj-stack{position:relative;isolation:isolate;}
+  .obj-stack .behind{position:absolute;inset:0;z-index:-1;}
   @keyframes objPop{0%{opacity:0;transform:scale(.3);}100%{opacity:1;transform:scale(1);}}
 
   /* ── ANSWER + CONTROL BUTTONS ── */
@@ -368,6 +370,43 @@
   .big-btn:active{transform:translateY(1px);}
   .big-btn.ghost{background:#fff;color:var(--text);}
   .done-btns{display:flex;flex-direction:column;gap:12px;align-items:center;width:100%;}
+
+  /* Signs use Nunito, not Fredoka: in Fredoka the divide sign looks like a plus sign */
+  .sign{font-family:'Nunito',sans-serif;font-weight:800;}
+  .prompt-box .sign{font-size:28px;line-height:1.1;white-space:nowrap;}
+  .ans-btn.sign{font-size:28px;line-height:1.1;}
+
+  /* ── INVERSE CARD: the key idea of this act, so it is the biggest thing on the card ── */
+  .inv-card{gap:14px;}
+  .inv-card .card-emoji{font-size:40px;line-height:1.1;}
+  .inv-card .card-body{width:100%;font-size:18px;line-height:1.45;}
+  .inv-word{font-family:'Fredoka One',cursive;font-weight:400;font-size:42px;line-height:1.15;color:var(--purple);}
+  .inv-pairs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;}
+  .inv-pair{background:#F6EDFA;border:var(--outline);border-radius:14px;padding:6px 4px 10px;}
+  /* Nunito, not Fredoka: in Fredoka the divide sign looks like a plus sign on a phone */
+  .inv-signs{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:46px;line-height:1.2;}
+  .inv-signs{padding:10px 0;}
+  .inv-signs span{display:block;width:32px;text-align:center;}
+  .inv-signs .inv-arrow{width:28px;font-size:24px;color:var(--purple);}
+  /* The signs trade places, rest, then trade back. The two boxes take turns, so only one moves at a time.
+     38px is half the distance between the signs; scaleY flattens the circle into a low arc. */
+  .inv-a{animation:invA 5s ease-in-out infinite;}
+  .inv-b{animation:invB 5s ease-in-out infinite;}
+  .inv-arrow{animation:invTurn 5s ease-in-out infinite;}
+  .inv-pair + .inv-pair .inv-signs span{animation-delay:1.25s;}
+  @keyframes invA{
+    0%,10%{transform:translateX(38px) scaleY(.6) rotate(0deg) translateX(-38px) rotate(0deg) scaleY(1.6667);}
+    32%,60%{transform:translateX(38px) scaleY(.6) rotate(180deg) translateX(-38px) rotate(-180deg) scaleY(1.6667);}
+    82%,100%{transform:translateX(38px) scaleY(.6) rotate(360deg) translateX(-38px) rotate(-360deg) scaleY(1.6667);}
+  }
+  @keyframes invB{
+    0%,10%{transform:translateX(-38px) scaleY(.6) rotate(0deg) translateX(38px) rotate(0deg) scaleY(1.6667);}
+    32%,60%{transform:translateX(-38px) scaleY(.6) rotate(180deg) translateX(38px) rotate(-180deg) scaleY(1.6667);}
+    82%,100%{transform:translateX(-38px) scaleY(.6) rotate(360deg) translateX(38px) rotate(-360deg) scaleY(1.6667);}
+  }
+  @keyframes invTurn{0%,10%{transform:rotate(0deg);}32%,60%{transform:rotate(180deg);}82%,100%{transform:rotate(360deg);}}
+  @media (prefers-reduced-motion:reduce){.inv-signs span{animation:none !important;}}
+  .inv-names{font-size:15px;font-weight:800;line-height:1.3;}
 
   /* ── INTRO / COMPLETION CARD ── */
   .card{
@@ -635,6 +674,15 @@
     from { opacity:0; transform:scale(0.85); }
     to   { opacity:1; transform:scale(1); }
   }
+
+  /* Side labels shrink to LHS / RHS pills once the student has met them */
+  .side-mini{
+    padding:2px 11px !important; border-radius:20px !important;
+    font-size:13px !important; line-height:1.5 !important;
+    animation:popIn .25s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .side-mini::after{ content:''; position:absolute; inset:-10px; }  /* small to see, still easy to tap */
+  @media (prefers-reduced-motion:reduce){ .side-mini{ animation:none; } }
 
   /* Make scale-scene position:relative so popup can be positioned within it */
   .scale-scene { position:relative; touch-action:pan-y; }
@@ -3829,6 +3877,40 @@ window.aqScrollPastPicker = aqScrollPastPicker;
   document.body.appendChild(t);
 })();
 
+/* ════════════ FILL-IN CARDS ════════════
+   A teaching card with key words missing. The student taps a word to fill the lit blank, and the
+   "continue" button appears when the card is complete. It never affects stars.
+   text  : HTML with [[word]] where a blank goes        extra : words that fit nowhere
+   hints : one per blank, shown after a wrong word      btn   : the button to reveal at the end */
+window.AQBlanks=function(host,{text,extra,hints,done},btn){
+  const want=[]; host.innerHTML='<div class="aqb-text">'+text.replace(/\[\[(.+?)\]\]/g,(m,w)=>{ want.push(w); return '<span class="aqb-gap" role="img" aria-label="blank">&nbsp;</span>'; })+'</div><div class="aqb-say" role="status" aria-live="polite">Tap the word that fits the yellow space.</div><div class="aqb-words"></div>';
+  const gaps=[...host.querySelectorAll('.aqb-gap')], say=host.querySelector('.aqb-say'), row=host.querySelector('.aqb-words'); let at=0;
+  const light=()=>gaps.forEach((g,i)=>g.classList.toggle('on',i===at));
+  const words=[...new Set([...want,...extra])]; for(let i=words.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [words[i],words[j]]=[words[j],words[i]]; }
+  btn.style.display='none';
+  words.forEach(w=>{ const b=document.createElement('button'); b.type='button'; b.className='aqb-word'; b.textContent=w; row.appendChild(b);
+    b.onclick=()=>{
+      if(w!==want[at]){ say.textContent=hints[at]; say.className='aqb-say no'; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; }
+      const g=gaps[at]; g.textContent=w; g.removeAttribute('role'); g.removeAttribute('aria-label'); g.classList.add('full'); at++; light();
+      if(!want.slice(at).includes(w)) b.disabled=true;
+      if(at<want.length){ say.textContent='Yes. Now the next one.'; say.className='aqb-say'; return; }
+      say.textContent=done; say.className='aqb-say yes'; row.remove(); btn.style.display=''; btn.scrollIntoView({block:'nearest'});
+    }; });
+  light();
+};
+(function(){ const s=document.createElement('style'); s.textContent=`
+  .aqb-text{font-size:17px;line-height:1.75;text-align:left;}
+  .aqb-text p{margin:0 0 8px;}
+  .aqb-gap{display:inline-block;min-width:92px;padding:0 8px;margin:0 2px;border-radius:9px;border:2px dashed #A48B62;background:#FFFBF0;text-align:center;line-height:1.5;}
+  .aqb-gap.on{border:2.5px solid #3D2B1F;background:#FFD93D;}
+  .aqb-gap.full{min-width:0;border:0;background:#D9F5EF;color:#0E7468;font-weight:800;}
+  .aqb-say{min-height:46px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:15.5px;line-height:1.35;font-weight:700;margin:6px 0;padding:6px 10px;border-radius:10px;}
+  .aqb-say.no{background:#FADBD8;} .aqb-say.yes{background:#ABEBC6;}
+  .aqb-words{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;}
+  .aqb-word{font:800 17px Nunito,system-ui,sans-serif;color:#3D2B1F;background:#fff;border:2.5px solid #3D2B1F;border-radius:12px;box-shadow:3px 3px 0 #3D2B1F;min-height:46px;padding:0 15px;cursor:pointer;touch-action:manipulation;}
+  .aqb-word:disabled{opacity:.3;cursor:default;box-shadow:none;}
+  .aqb-word.shake{animation:aqbShake .35s;} @keyframes aqbShake{25%{transform:translateX(-6px);}75%{transform:translateX(6px);}}`; document.head.appendChild(s); })();
+
 /* ════════════ ACT MODULES (verbatim, each in private scope) ════════════ */
 AQ.register('act1', { num:1, title:"Act 1 — The Undo Game", init:function(__aqCtx){
 /* ===== verbatim act1 script begins ===== */
@@ -3856,9 +3938,10 @@ function aqClearTimers(){
 // then (2) UNDO. The four operations are drawn with DIFFERENT STRUCTURE
 // so they can't be confused by count alone:
 //   +  a separate batch JOINS (loose, slides in)
-//   −  a batch LEAVES (slides out)
-//   ×  the SAME group is COPIED into equal boxes (stamped one by one)
-//   ÷  the pile is SHARED into equal groups; extras leave
+//   −  a batch LEAVES (slides out to the side)
+//   ×  copies of the SAME group come out from BEHIND it, one by one
+//   ÷  the pile is SHARED into equal groups, which then stack BEHIND the first.
+//      Nothing goes away in ÷. Only + and − use the side of the screen.
 // The "see it again" replay matters because the answer lives in the motion.
 // ══════════════════════════════════════════════════════════
 
@@ -3939,6 +4022,44 @@ function groupHTML(n, cls){
 }
 function drawStage(html){ const s=document.getElementById('stage'); if(s) s.innerHTML=html; }
 function repeat(s,n){ let o=''; for(let i=0;i<n;i++) o+=s; return o; }
+
+// ── MOTION HELPERS for × and ÷ ──
+const CALM = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
+const PEEK = 8;                       // how far each stacked group shows from behind the one in front (px)
+const boxesHTML=(n,per)=>repeat(`<div class="obj-group boxed">${repeat(objSpan(''),per)}</div>`,n);
+function stackHTML(n,per){            // one group in front, the others showing at its edge
+  let behind=''; for(let g=n-1; g>0; g--) behind+=`<div class="obj-group boxed behind" style="transform:translate(${PEEK*g}px,${PEEK*g}px)"></div>`;
+  return `<div class="obj-stack">${behind}${boxesHTML(1,per)}</div>`;
+}
+function move(el, frames, ms){ el.animate(frames,{duration:CALM?1:ms*PACE, easing:'ease-in-out', fill:'both'}); }
+const shift=(x,y)=>`translate(${x}px,${y}px)`;
+const boxesOnStage=()=>[...document.querySelectorAll('#stage .obj-group')];
+function toMiddle(el){ const a=el.getBoundingClientRect(), b=document.getElementById('stage').getBoundingClientRect(); return [b.left+b.width/2-a.left-a.width/2, b.top+b.height/2-a.top-a.height/2]; }
+// The same objects travel from where they are now to their places in the new picture.
+function regroup(html){
+  const spots=()=>[...document.querySelectorAll('#stage .obj')], old=spots().map(o=>o.getBoundingClientRect());
+  drawStage(html);
+  spots().forEach((o,i)=>{ if(!old[i]) return; const now=o.getBoundingClientRect(); move(o,[{transform:shift(old[i].left-now.left,old[i].top-now.top)},{transform:shift(0,0)}],600); });
+}
+// Keep the white box as tall as the fullest picture, so nothing jumps while the groups move
+function holdHeight(n,per){ drawStage(boxesHTML(n,per)); const s=document.getElementById('stage'); if(s) s.style.minHeight=s.offsetHeight+'px'; }
+// ÷ : every equal group moves to the middle, behind the first one
+function stackUp(){
+  const boxes=boxesOnStage(), to=boxes.map(toMiddle);
+  boxes.forEach((b,i)=>{ b.style.position='relative'; b.style.zIndex=boxes.length-i; move(b,[{transform:shift(0,0)},{transform:shift(to[i][0]+PEEK*i,to[i][1]+PEEK*i)}],800); });
+}
+// × : the first group makes room, then the others come out from behind it, one at a time
+const ROOM=450, STEP=650;
+function comeOut(n,per,peek){
+  drawStage(boxesHTML(n,per));
+  const boxes=boxesOnStage(), mid=boxes.map(toMiddle), first=boxes[0].getBoundingClientRect();
+  boxes.forEach((b,i)=>{ b.style.position='relative'; b.style.zIndex=n-i;
+    const r=b.getBoundingClientRect(), p=peek*i, start=shift(mid[i][0]+p,mid[i][1]+p);
+    if(!i) return move(b,[{transform:start},{transform:shift(0,0)}],ROOM);
+    const all=ROOM+i*STEP, wait=shift(first.left-r.left+p,first.top-r.top+p);
+    move(b,[{transform:start,offset:0},{transform:wait,offset:ROOM/all},{transform:wait,offset:(all-STEP)/all},{transform:shift(0,0),offset:1}],all); });
+}
+const comeOutTime=n=>ROOM+(n-1)*STEP;
 function finish(onDone,rb){ state.animating=false; if(rb) rb.disabled=false; if(onDone) onDone(); }
 
 // ══════════════════════════════════════════════════════════
@@ -3975,35 +4096,20 @@ function playForward(onDone){
     aqTimeout(()=>finish(onDone,rb), 2200*PACE);
 
   } else if(r.family==='mul'){
-    const per=r.start;
+    const per=r.start, n=r.op.value;
+    holdHeight(n,per);
     drawStage(`<div class="obj-group boxed box-enter">${repeat(objSpan('enter'),per)}</div>`);
-    for(let g=1; g<r.op.value; g++){
-      ((g)=>aqTimeout(()=>{
-        const s=document.getElementById('stage');
-        if(s){ const box=document.createElement('div');
-          box.className='obj-group boxed box-enter';
-          box.innerHTML=repeat(objSpan('enter'),per);
-          s.appendChild(box);
-        }
-      }, (600+(g-1)*650)*PACE))(g);
-    }
-    aqTimeout(()=>finish(onDone,rb), (600+(r.op.value-1)*650+500)*PACE);
+    aqTimeout(()=>comeOut(n,per,0), 700*PACE);
+    aqTimeout(()=>finish(onDone,rb), (700+comeOutTime(n)+400)*PACE);
 
   } else if(r.family==='div'){
+    const per=shown, n=r.op.value;
+    holdHeight(n,per);
     drawStage(groupHTML(r.start));
-    const per=shown;
-    aqTimeout(()=>{
-      let boxes='';
-      for(let g=0; g<r.op.value; g++) boxes+=`<div class="obj-group boxed box-enter">${repeat(objSpan('enter'),per)}</div>`;
-      drawStage(boxes);
-    }, 800*PACE);
-    aqTimeout(()=>{
-      const s=document.getElementById('stage');
-      if(s){ const groups=[...s.querySelectorAll('.obj-group')];
-        groups.forEach((g,i)=>{ if(i>0) g.classList.add('leaving'); }); }
-    }, 1800*PACE);
-    aqTimeout(()=>{ drawStage(`<div class="obj-group boxed">${repeat(objSpan(''),per)}</div>`); }, 2400*PACE);
-    aqTimeout(()=>finish(onDone,rb), 2800*PACE);
+    aqTimeout(()=>regroup(boxesHTML(n,per)), 800*PACE);      // the pile is shared out
+    aqTimeout(stackUp, 2000*PACE);                           // the groups are equal, so they fit behind one
+    aqTimeout(()=>drawStage(stackHTML(n,per)), 2850*PACE);
+    aqTimeout(()=>finish(onDone,rb), 3100*PACE);
   }
 }
 
@@ -4013,8 +4119,8 @@ function playForward(onDone){
 // so "undo" is something the student SEES, not a teleport:
 //   add   → the joined batch walks away        (looks like sub)
 //   sub   → the missing batch returns          (looks like add)
-//   mul   → the extra copies depart, one stays (looks like div)
-//   div   → the copies reappear, then merge    (looks like mul)
+//   mul   → the copies go back behind the first (looks like div)
+//   div   → the groups come out from behind     (looks like mul)
 // Same aqTimeout drawer, same PACE multiplier as forward.
 // ══════════════════════════════════════════════════════════
 function playReverse(onDone){
@@ -4044,33 +4150,21 @@ function playReverse(onDone){
     aqTimeout(()=>finish(onDone,null), 2100*PACE);
 
   } else if(r.family==='mul'){
-    // sharing back out: every copy except the original departs
-    let boxes='';
-    for(let g=0; g<r.op.value; g++) boxes+=`<div class="obj-group boxed">${repeat(objSpan(''),r.start)}</div>`;
-    drawStage(boxes);
-    aqTimeout(()=>{
-      const s=document.getElementById('stage');
-      if(s){ [...s.querySelectorAll('.obj-group')].forEach((g,i)=>{ if(i>0) g.classList.add('leaving'); }); }
-    }, 700*PACE);
-    aqTimeout(()=>{ drawStage(groupHTML(r.start)); }, 1800*PACE);
+    // sharing back out: the equal copies go back behind the first group
+    const n=r.op.value;
+    drawStage(boxesHTML(n,r.start));
+    aqTimeout(stackUp, 700*PACE);
+    aqTimeout(()=>drawStage(stackHTML(n,r.start)), 1550*PACE);
+    aqTimeout(()=>drawStage(boxesHTML(1,r.start)), 2100*PACE);
     aqTimeout(()=>finish(onDone,null), 2300*PACE);
 
   } else if(r.family==='div'){
-    // copying back up: the shared-away groups return, then merge into the original pile
-    const per=shown;
-    drawStage(`<div class="obj-group boxed">${repeat(objSpan(''),per)}</div>`);
-    for(let g=1; g<r.op.value; g++){
-      ((g)=>aqTimeout(()=>{
-        const s=document.getElementById('stage');
-        if(s){ const box=document.createElement('div');
-          box.className='obj-group boxed box-enter';
-          box.innerHTML=repeat(objSpan('enter'),per);
-          s.appendChild(box);
-        }
-      }, (600+(g-1)*650)*PACE))(g);
-    }
-    aqTimeout(()=>{ drawStage(groupHTML(r.start)); }, (600+(r.op.value-1)*650+700)*PACE);
-    aqTimeout(()=>finish(onDone,null), (600+(r.op.value-1)*650+1200)*PACE);
+    // copying back up: the groups come out from behind, then join into the original pile
+    const per=shown, n=r.op.value;
+    drawStage(stackHTML(n,per));
+    aqTimeout(()=>comeOut(n,per,PEEK), 600*PACE);
+    aqTimeout(()=>regroup(`<div class="obj-group">${repeat(objSpan(''),r.start)}</div>`), (600+comeOutTime(n)+500)*PACE);
+    aqTimeout(()=>finish(onDone,null), (600+comeOutTime(n)+1300)*PACE);
   }
 }
 
@@ -4147,8 +4241,8 @@ function checkIdentify(kind, btn){
     const p=document.getElementById('prompt');
     const hint = r.op.kind==='add' ? 'one more batch joined the pile' :
                  r.op.kind==='sub' ? 'a chunk left the pile' :
-                 r.op.kind==='mul' ? 'see how it became equal groups, all the same — that\u2019s copying' :
-                                     'the pile was shared into equal groups';
+                 r.op.kind==='mul' ? 'copies of the same group came out from behind it' :
+                                     'the pile was shared into equal groups. Nothing was taken away';
     p.textContent=`Look again — ${hint}.`;
     p.className='prompt-box warning';
     aqTimeout(()=>btn.classList.remove('wrong'),400);
@@ -4159,7 +4253,7 @@ function askUndo(){
   const r=state.rounds[state.roundIdx];
   state.step='undo';
   const p=document.getElementById('prompt');
-  p.textContent='Tap the move that undoes it.';
+  p.textContent='Tap the operation that undoes it.';
   p.className='prompt-box highlight';
   const inv=inverseOf(r.op);
   const ans=document.getElementById('answers');
@@ -4167,7 +4261,7 @@ function askUndo(){
   ['add','sub','mul','div'].forEach(kind=>{
     const op={kind, value:r.op.value};
     const b=document.createElement('button');
-    b.className='ans-btn'; b.textContent=opSym(op);
+    b.className='ans-btn sign'; b.textContent=opSym(op);
     b.onclick=()=>checkUndo(op,inv,b);
     ans.appendChild(b);
   });
@@ -4211,8 +4305,8 @@ function checkUndo(op, inv, btn){
     missed();
     try{ __aqCtx.recordAttempt({family:'undo-object', kind:r.op.kind, chosen:opSym(op), expected:opSym(inv)}); }catch(e){}
     const p=document.getElementById('prompt');
-    const why = op.kind===r.op.kind ? 'That repeats the move — it does it again, not undo it.'
-                                    : `That's a different kind of move. To undo ${opWord(r.op.kind).toLowerCase()}, do the opposite.`;
+    const why = op.kind===r.op.kind ? 'That repeats the operation. It does it again and does not undo it.'
+                                    : `That's a different kind of operation. To undo ${opWord(r.op.kind).toLowerCase()}, do the opposite.`;
     p.textContent=why;
     p.className='prompt-box warning';
     aqTimeout(()=>btn.classList.remove('wrong'),400);
@@ -4231,17 +4325,26 @@ function nextRound(){
 function startSymbolicIntro(){
   state.phase='symbolic'; state.symIdx=0; renderProgress();
   root().innerHTML=`
-    <div class="card">
+    <div class="card inv-card">
       <div class="card-emoji">✨</div>
       <div class="card-title">You've been doing this all along</div>
       <div class="card-body">
-        Every undo you just did has a name in maths.<br><br>
-        <b>+</b> is undone by <b>−</b>. &nbsp; <b>×</b> is undone by <b>÷</b>.<br>
-        Same idea — now just the symbols.
+        The operation that undoes another operation is called its
+        <div class="inv-word">inverse</div>
+        <div class="inv-pairs">
+          <div class="inv-pair"><div class="inv-signs"><span class="inv-a">+</span><span class="inv-arrow" aria-hidden="true">⇄</span><span class="inv-b">−</span></div><div class="inv-names">Adding and subtracting</div></div>
+          <div class="inv-pair"><div class="inv-signs"><span class="inv-a">×</span><span class="inv-arrow" aria-hidden="true">⇄</span><span class="inv-b">÷</span></div><div class="inv-names">Multiplying and dividing</div></div>
+        </div>
+        <div id="symBlanks"></div>
       </div>
       <button class="big-btn" id="symBtn">I'm ready ▶</button>
     </div>`;
   document.getElementById('symBtn').onclick=askSymbolic;
+  AQBlanks(document.getElementById('symBlanks'),{
+    text:'<p>The inverse of adding is [[subtracting]].</p><p>The inverse of multiplying is [[dividing]].</p><p>The inverse is the <b>opposite</b> operation. It <b>reverses</b>, or [[undoes]], the first one.</p>',
+    extra:['repeats'],
+    hints:['Look at the signs above. Which one trades places with +?','Look at the signs above. Which one trades places with ×?','Think of the games you just played. Did the inverse do the operation again, or put things back?'],
+    done:'That is what inverse means. Now try it with just the symbols.' },document.getElementById('symBtn'));
 }
 
 function askSymbolic(){
@@ -4253,14 +4356,14 @@ function askSymbolic(){
   const q=state.symbolic[state.symIdx];
   const inv=inverseOf(q);
   root().innerHTML=`
-    <div class="prompt-box highlight" id="prompt">What undoes <b style="font-family:'Fredoka One'">${opSym(q)}</b>?</div>
-    <div class="stage" id="stage" style="min-height:90px;font-family:'Fredoka One';font-size:54px;color:var(--purple)">${opSym(q)}</div>
+    <div class="prompt-box highlight" id="prompt"><span>What is the inverse of <b class="sign">${opSym(q)}</b>?</span></div>
+    <div class="stage sign" id="stage" style="min-height:90px;font-size:64px;line-height:1.1;color:var(--purple)">${opSym(q)}</div>
     <div class="answer-row" id="answers"></div>`;
   const ans=document.getElementById('answers');
   ['add','sub','mul','div'].forEach(kind=>{
     const op={kind, value:q.value};
     const b=document.createElement('button');
-    b.className='ans-btn'; b.textContent=opSym(op);
+    b.className='ans-btn sign'; b.textContent=opSym(op);
     b.onclick=()=>checkSymbolic(op,inv,b);
     ans.appendChild(b);
   });
@@ -4271,18 +4374,18 @@ function checkSymbolic(op, inv, btn){
     btn.classList.add('correct');
     [...document.querySelectorAll('#answers .ans-btn')].forEach(b=>b.disabled=true);
     const p=document.getElementById('prompt');
-    p.innerHTML=`Right — <b>${opSym(inv)}</b> undoes <b>${opSym(state.symbolic[state.symIdx])}</b>.`;
+    p.innerHTML=`<span>Right! <b class="sign">${opSym(inv)}</b> is the inverse of <b class="sign">${opSym(state.symbolic[state.symIdx])}</b>. It undoes it.</span>`;
     p.className='prompt-box success';
     if(!state.missed) state.score++; state.total++;
     logResult({family:'undo-symbolic', kind:state.symbolic[state.symIdx].kind, correct:!state.missed, score:state.missed?0:1});
     state.symIdx++;
-    aqTimeout(askSymbolic,900);
+    aqTimeout(askSymbolic,1800);
   } else {
     btn.classList.add('wrong');
     missed();
     try{ __aqCtx.recordAttempt({family:'undo-symbolic', kind:state.symbolic[state.symIdx].kind, chosen:opSym(op), expected:opSym(inv)}); }catch(e){}
     const p=document.getElementById('prompt');
-    p.textContent='Not the opposite — try the move that reverses it.';
+    p.textContent='That is not the inverse. Find the opposite operation, the one that reverses it.';
     p.className='prompt-box warning';
     aqTimeout(()=>btn.classList.remove('wrong'),400);
   }
@@ -4303,7 +4406,7 @@ function startDone(){
       <div class="card-title">Act 1 Complete!</div>
       <div class="stars">${stars}</div>
       <div class="card-body">
-        You proved that every operation has an opposite.<br>
+        You proved that every operation has an opposite, called its <b>inverse</b>.<br>
         That's the key that unlocks everything ahead.<br><br>
         ${firstTryLine()}<br><br>
         <b>Next: Act 2 — Balance Keeper.</b><br>
@@ -4858,15 +4961,16 @@ function startTeaching(){
       <div class="card-emoji">💡</div>
       <div class="card-title">This is what equations are</div>
       <div class="card-body" style="text-align:left">
-        The <b>=</b> sign means both sides are equal.<br><br>
-        When one side changes, there are two ways to make the sides equal again.
-        You can <b>undo</b> the change, or do the <b>same</b> to the other side.<br><br>
-        When you solve an equation, you change one side on purpose.
-        So you must do the same to the other side.
+        <div id="teachBlanks"></div>
       </div>
       <button class="big-btn" id="doneBtn">I've got it ▶</button>
     </div>`;
   document.getElementById('doneBtn').onclick=startDone;
+  AQBlanks(document.getElementById('teachBlanks'),{
+    text:'<p>The <b>=</b> sign means that both sides are [[equal]].</p><p>When one side changes, there are two ways to make the sides equal again. You can [[undo]] the change, or do the [[same]] to the other side.</p><p>When you solve an equation, you change one side on purpose. So you must change the [[other side]] too.</p>',
+    extra:['opposite'],
+    hints:['Think of the scale when it was level. What was true about the two sides?','In the last rounds, you put back what was taken. What is that called?','When the left lost 2, what did you do to the right to make it level?','You changed one side on purpose. What has not changed yet?'],
+    done:'That is the rule behind every equation.' },document.getElementById('doneBtn'));
 }
 
 function startDone(){
@@ -6140,6 +6244,8 @@ function renderScale(){
   const angleSign=tip==='left'?tiltAngleSign():0;
   const targetDeg=angleSign*BEAM_ANGLE_DEG;
 
+  if(tip==='left'){ shrinkSideLabel('left'); shrinkSideLabel('right'); }
+
   // One call drives beam + pans + strings via the unified JS loop
   animateScaleTo(targetDeg);
 
@@ -6277,7 +6383,8 @@ function showSideInfo(side, evt){
   const popup = document.getElementById('side-popup');
 
   const isLeft = side === 'left';
-  const title  = isLeft ? 'Left side' : 'Right side';
+  const title  = isLeft ? 'Left-hand side (LHS)' : 'Right-hand side (RHS)';
+  _sidesRead.add(side);
   const text   = isLeft
     ? 'This is where the variable lives. Operating here removes what\'s around it and gets it by itself.'
     : 'Whatever you do to the left, you must do to the right. This keeps both sides equal — the = sign stays honest.';
@@ -6307,7 +6414,25 @@ function showSideInfo(side, evt){
 }
 
 function dismissSideInfo(){
-  document.getElementById('side-popup').style.display = 'none';
+  const popup = document.getElementById('side-popup');
+  if(popup) popup.style.display = 'none';
+  _sidesRead.forEach(shrinkSideLabel);
+}
+
+// Labels start full size. Each becomes an LHS / RHS pill after its note is read,
+// and both do once the student makes a first move.
+const _sidesRead = new Set();
+function shrinkSideLabel(side){
+  const el = document.getElementById('label-'+side);
+  const scene = document.querySelector('.scale-scene');
+  if(!el || !scene || el.classList.contains('side-mini')) return;
+  el.classList.add('side-mini');
+  el.title = side==='left' ? 'Left-hand side' : 'Right-hand side';
+  el.textContent = (side==='left' ? 'LHS' : 'RHS') + ' ⓘ';
+  // Keep the room below the scale, so the buttons do not jump under a finger
+  const room = scene.style.marginBottom;
+  positionPanLabels();
+  scene.style.marginBottom = room;
 }
 
 function shakeTiles(){
