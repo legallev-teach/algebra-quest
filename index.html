@@ -178,6 +178,22 @@
      controls fade to 45% and stop accepting taps. Removing the class
      restores them instantly. Global so every act's cloned DOM can use it. */
   .aq-phase-dim{ opacity:.45; pointer-events:none; transition:opacity .3s ease; }
+  /* "Not equal": the equals sign with a slash drawn through it. Shown whenever the two sides are not equal. */
+  .aq-ne{ position:relative; display:inline-block; color:#D9533B; font-weight:800; }
+  .aq-ne::after{ content:''; position:absolute; left:50%; top:52%; width:.11em; height:.86em; margin:-.43em 0 0 -.055em;
+    background:currentColor; border-radius:.06em; transform:rotate(28deg); animation:aqNe .35s ease-out; }
+  @keyframes aqNe{ from{ transform:rotate(28deg) scaleY(0); } }
+  @media (prefers-reduced-motion:reduce){ .aq-ne::after{ animation:none; } }
+  /* The line of small numbered circles under Acts 4 and 5: a little trail. Teal = done, orange = now. */
+  #aq-stage .aq-line{ position:relative; display:flex; justify-content:space-between; width:calc(100% - 28px); max-width:460px; margin:0 auto; padding:0; height:34px; box-sizing:border-box; }
+  #aq-stage .aq-line::before{ content:''; position:absolute; left:11px; right:11px; top:16px; border-top:3px dotted var(--aq-trail-ahead); }
+  #aq-stage .aq-dot{ position:relative; flex:0 0 22px; width:22px; min-width:22px; height:22px; min-height:22px; margin:6px 0 0; padding:0; border-radius:50%; box-sizing:border-box;
+    border:2px solid var(--aq-trail-ahead); background:var(--aq-card); color:var(--aq-muted); box-shadow:none; transform:none; cursor:pointer;
+    font:800 11px/18px 'Nunito',system-ui,sans-serif; text-align:center; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  #aq-stage .aq-dot::after{ content:''; position:absolute; inset:-12px -5px; }            /* small to see, still easy to tap */
+  #aq-stage .aq-dot.done{ background:var(--aq-done); border-color:var(--aq-done); color:#fff; }
+  #aq-stage .aq-dot.active{ background:var(--aq-current); border-color:var(--aq-ink); color:var(--aq-ink); transform:scale(1.18); }
+  #aq-stage .aq-dot:focus-visible{ outline:3px solid var(--aq-ink); outline-offset:2px; }
   .aq-actions{ display:flex; gap:10px; justify-content:center; margin-top:24px; flex-wrap:wrap; }
   .aq-actions button{
     font-family:'Nunito',sans-serif; font-weight:800; font-size:14px; cursor:pointer;
@@ -528,6 +544,10 @@
   .stars{font-size:32px;letter-spacing:3px;}
   .hidden{display:none!important;}
 
+  #scale-sign .bars{fill:#3D2B1F;transition:fill .2s;}
+  #scale-sign .slash{stroke:#D9533B;stroke-dasharray:50;stroke-dashoffset:50;opacity:0;transition:stroke-dashoffset .3s ease-out;}
+  #scale-sign.ne .bars{fill:#D9533B;}
+  #scale-sign.ne .slash{stroke-dashoffset:0;opacity:1;}
   @media(max-width:600px){
     .game-title{font-size:20px;}
     .act-badge{font-size:13px;padding:3px 10px;}
@@ -557,6 +577,13 @@
       <!-- pivot -->
       <circle cx="390" cy="108" r="17" fill="#E8B84B" stroke="#3D2B1F" stroke-width="3"/>
       <circle cx="390" cy="108" r="8"  fill="#FF6B6B" stroke="#3D2B1F" stroke-width="2"/>
+      <!-- the sign: = when the two sides are equal, ≠ when they are not -->
+      <g id="scale-sign" role="img" aria-label="equal">
+        <rect x="386" y="72" width="8" height="22" fill="#A0714F" stroke="#3D2B1F" stroke-width="2"/>
+        <rect x="348" y="8" width="84" height="66" rx="14" fill="#FFFDF6" stroke="#3D2B1F" stroke-width="3"/>
+        <g class="bars"><rect x="368" y="27" width="44" height="9" rx="4"/><rect x="368" y="46" width="44" height="9" rx="4"/></g>
+        <line class="slash" x1="378" y1="62" x2="402" y2="20" stroke-width="7" stroke-linecap="round"/>
+      </g>
 
       <!-- strings, drawn under beam -->
       <line id="str-L1" stroke="#C9A84C" stroke-width="2.5" stroke-linecap="round"/>
@@ -1298,11 +1325,25 @@
     .celebration-eq{font-size:22px;}
     .celebration-emoji{font-size:56px;}
   }
+  /* Everything from the working line to the last button stays on one screen: the picture takes the height that is left over. */
+  @media (max-width:600px){
+    .game-area{gap:8px;padding:8px 10px;}
+    .bridge-svg{height:clamp(96px,calc(100vh - 452px),46vw); height:clamp(96px,calc(100svh - 452px),46vw);}
+    .working-rail-svg{height:92px;}
+    .op-tile{height:52px;} .side-btn{height:50px;}
+    .tiles-section{gap:4px;}
+    .score-badge,.action-btn{padding:6px 16px;font-size:15px;}
+  }
+  @media (min-width:601px) and (max-height:940px){
+    .game-area{gap:9px;padding:9px 16px;}
+    .prompt-box{padding:8px 20px;min-height:44px;}
+    .bridge-svg{overflow:hidden;height:clamp(110px,calc(100vh - 492px),340px); height:clamp(110px,calc(100svh - 492px),340px);}
+    .op-tile{width:76px;height:60px;} .side-btn{height:52px;}
+  }
 </style>
 
 
 <div class="game-area">
-  <div class="problem-row" id="prob-row"></div>
   <div class="prompt-box" id="prompt">Choose a problem to begin!</div>
 
   <div class="bridge-scene" id="bridge-scene">
@@ -1318,9 +1359,10 @@
       <text id="wr-equals" x="390" y="48"
             font-family="'Fredoka One',cursive" font-size="34"
             text-anchor="middle" dominant-baseline="middle" fill="#999">=</text>
+      <line id="wr-ne" stroke="#D9533B" stroke-linecap="round" opacity="0"/>
     </svg><!-- end working-rail -->
 
-    <svg class="bridge-svg" id="bridge-svg" viewBox="0 0 780 360" xmlns="http://www.w3.org/2000/svg">
+    <svg class="bridge-svg" id="bridge-svg" preserveAspectRatio="xMidYMid slice" viewBox="0 0 780 360" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <!-- Soft daytime sky: cool at the top, warm at the horizon -->
         <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1455,6 +1497,7 @@
             fill="#FDF6E3" stroke="#3D2B1F" stroke-width="2.5"/>
       <rect x="380" y="124" width="20" height="5" rx="2.5" fill="#C9A84C" stroke="#3D2B1F" stroke-width="1.5"/>
       <rect x="380" y="133" width="20" height="5" rx="2.5" fill="#C9A84C" stroke="#3D2B1F" stroke-width="1.5"/>
+      <line id="plaque-ne" x1="383" y1="143" x2="397" y2="119" stroke="#D9533B" stroke-width="4.5" stroke-linecap="round" opacity="0"/>
 
       <!-- Cable anchor points -->
       <circle cx="358" cy="95" r="6" fill="#C9A84C" stroke="#3D2B1F" stroke-width="2"/>
@@ -1595,6 +1638,7 @@
     <div class="score-badge">First try: <span id="score-display">—</span></div>
     <button class="action-btn" onclick="resetInteraction()">↺ Try again</button>
   </div>
+  <div id="prob-row"></div>
 </div>
 
 <!-- CELEBRATION -->
@@ -1833,21 +1877,24 @@
   /* night sky twinkle */
   #sceneSvg .star{animation:twinkle 3.2s ease-in-out infinite;}
   @keyframes twinkle{0%,100%{opacity:.2} 50%{opacity:1}}
-  /* Phones: the picture is cropped below the walker and spare lines are hidden, so that the buttons stay on the screen */
-  @media (max-width:600px){
+  #sideRow{flex-wrap:nowrap;}
+  #sideRow .side{flex:1 1 0; white-space:nowrap;}
+  #sideRow.both #applyL, #sideRow.both #applyR, #sideRow:not(.both) #resolveBtn{display:none;}
+  button.side.resolve.ready{background:var(--accent); border-color:var(--ink); color:#fff; font-size:17px;}
+  /* Everything from the equation to the last button stays on one screen: the picture is cropped below the
+     walker and takes only the height that is left over, and spare lines are hidden. */
+  @media (max-width:600px),(max-height:940px){
     body{padding:0;}
-    h1,.sub,.panel .label{display:none;}
-    .panel{margin:10px 10px 12px; padding:9px 12px;}
-    .picker{margin-bottom:2px;}
-    .eq{padding:2px 0 4px; font-size:28px;}
-    .stage{margin:2px 0 6px; padding:4px;}
-    .stage svg{height:clamp(118px,21vh,180px);}
-    .tiltlabel{margin-top:0;}
-    .hint{margin-top:4px; padding:6px 10px; line-height:1.35;}
+    h1,.sub,.panel .label,.tiltlabel{display:none;}
+    .panel{margin:8px auto 10px; padding:8px 12px; width:calc(100% - 20px);}
+    .eq{padding:0 0 4px; font-size:28px; min-height:62px; line-height:58px; white-space:pre;}
+    .eq .frac{line-height:1.1;}
+    .stage{margin:0 0 6px; padding:4px;}
+    .stage svg{height:clamp(96px,calc(100vh - 440px),300px); height:clamp(96px,calc(100svh - 440px),300px);}
+    .hint{margin-top:0; padding:6px 10px; line-height:1.35; min-height:51px; box-sizing:border-box;}
     .row{margin-top:0;} .row + .row{margin-top:8px;}
-    .row button{min-height:44px; padding:8px 11px;}
-    #opRow button{flex:1; font-size:18px;}
-    #applyL,#applyR{flex:1 1 40%;}
+    .row button{min-height:44px; padding:8px 8px;}
+    #opRow button{flex:1; min-width:0; font-size:18px;}
   }
 </style>
   <h1>Act 5 — The Tightrope</h1>
@@ -1855,7 +1902,6 @@
 
   <div class="panel">
     <div class="label">Problem</div>
-    <div class="picker" id="picker"></div>
     <div class="eq" id="eqDisplay">—</div>
 
     <div class="stage">
@@ -2115,13 +2161,14 @@
   <div class="panel">
     <div class="label">Your move <span class="phase" id="phase"></span></div>
     <div class="row" id="opRow"></div>
-    <div class="row">
-      <button class="side" id="applyL" disabled>Apply to LEFT side</button>
-      <button class="side" id="applyR" disabled>Apply to RIGHT side</button>
+    <div class="row" id="sideRow">
+      <button class="side" id="applyL" disabled>LEFT side</button>
+      <button class="side" id="applyR" disabled>RIGHT side</button>
       <button class="side resolve" id="resolveBtn" disabled>Resolve ✦</button>
       <button class="reset" id="reset">Reset</button>
     </div>
   </div>
+  <div id="picker"></div>
 
   <div class="panel" id="devPanel">
     <div class="label">Engine state</div>
@@ -3882,6 +3929,15 @@ window.aqScrollPastPicker = aqScrollPastPicker;
    "continue" button appears when the card is complete. It never affects stars.
    text  : HTML with [[word]] where a blank goes        extra : words that fit nowhere
    hints : one per blank, shown after a wrong word      btn   : the button to reveal at the end */
+window.AQ_NE='<span class="aq-ne" role="img" aria-label="is not equal to">=</span>';
+/* The line of small circles. items = labels, pick(i) runs on a tap. Gives back show(now, isDone). */
+window.AQLine=function(host,items,pick){
+  host.className='aq-line'; host.innerHTML='';
+  const dots=items.map((label,i)=>{ const b=document.createElement('button'); b.type='button'; b.className='aq-dot'; b.textContent=i+1; b.title=label; b.onclick=()=>pick(i); host.appendChild(b); return b; });
+  return (now,isDone)=>dots.forEach((b,i)=>{ const d=isDone(i); b.classList.toggle('active',i===now); b.classList.toggle('done',d);
+    if(i===now) b.setAttribute('aria-current','step'); else b.removeAttribute('aria-current');
+    b.setAttribute('aria-label',(i+1)+': '+items[i]+(d?', done':'')); });
+};
 window.AQBlanks=function(host,{text,extra,hints,done},btn){
   const want=[]; host.innerHTML='<div class="aqb-text">'+text.replace(/\[\[(.+?)\]\]/g,(m,w)=>{ want.push(w); return '<span class="aqb-gap" role="img" aria-label="blank">&nbsp;</span>'; })+'</div><div class="aqb-say" role="status" aria-live="polite">Tap the word that fits the yellow space.</div><div class="aqb-words"></div>';
   const gaps=[...host.querySelectorAll('.aqb-gap')], say=host.querySelector('.aqb-say'), row=host.querySelector('.aqb-words'); let at=0;
@@ -4635,10 +4691,12 @@ function drawItems(side, count){
   });
 }
 let _lastDeg=0;
-function setTilt(L,R){ _lastDeg=tiltFor(L,R); applyScaleAngle(_lastDeg); }
+function setSign(L,R){ const g=document.getElementById('scale-sign'); g.classList.toggle('ne',L!==R); g.setAttribute('aria-label',L===R?'equal':'not equal'); }
+function setTilt(L,R){ setSign(L,R); _lastDeg=tiltFor(L,R); applyScaleAngle(_lastDeg); }
 // Notice & Undo only: the lean grows with the difference. The round's own change gives half
 // a tilt; a wrong tap doubles the difference, so it gives the full tilt.
 function setTiltC(L,R){
+  setSign(L,R);
   const share=Math.min(1, Math.abs(L-R)/(2*state.take));
   _lastDeg=tiltFor(L,R)*share; applyScaleAngle(_lastDeg);
 }
@@ -4654,10 +4712,11 @@ function renderIntro(){
       <div class="card-emoji">⚖️</div>
       <div class="card-title">Balance Keeper</div>
       <div class="card-body">
-        Both sides start equal — the scale is level.<br>
-        Then something is <b>taken</b> from one side, or <b>added</b> to it, and it tips!<br><br>
-        Your job: do the <b>same thing to the other side</b> to make it level again.
-        Keep both sides equal.
+        Something is <b>taken</b> from one side, or <b>added</b> to it, and the scale tips!<br>
+        Do the <b>same thing to the other side</b> to make it level again.<br><br>
+        Watch the sign on top of the scale:<br>
+        <b style="font-size:1.5em">=</b> means the two sides are equal.<br>
+        <b style="font-size:1.5em">${AQ_NE}</b> means they are <b>not equal</b>.
       </div>
       <button class="big-btn" id="startBtn">Start ▶</button>
       ${rushUnlocked()?'<button class="big-btn ghost" id="rushBtn" style="margin-top:8px">⚡ Balance Rush</button>':''}
@@ -4699,7 +4758,7 @@ function startRound(){
       setTiltC(state.L, state.R);
       if(state.isPile) flashPiles('items-'+side, (op==='add'?'+':'−')+state.V, n);
       const what = state.isPile ? n+pilesWord(n) : n+(op==='add'?' more':' of them');
-      setPrompt(`${state.actor.verb} ${what} ${state.actor.emoji} ${op==='add'?'on':'from'} the ${side}! It tips. Make it level again.`, 'warning');
+      setPrompt(`${state.actor.verb} ${what} ${state.actor.emoji} ${op==='add'?'on':'from'} the ${side}! ${isA&&state.idx===0?'Now the two sides are not equal, so the sign changes.':'It tips.'} Make it level again.`, 'warning');
       showAction();
       state.awaiting=true;
     });
@@ -4964,9 +5023,9 @@ function startTeaching(){
     </div>`;
   document.getElementById('doneBtn').onclick=startDone;
   AQBlanks(document.getElementById('teachBlanks'),{
-    text:'<p>The <b>=</b> sign means that both sides are [[equal]].</p><p>When one side changes, there are two ways to make the sides equal again. You can [[undo]] the change, or do the [[same]] to the other side.</p><p>When you solve an equation, you change one side on purpose. So you must change the [[other side]] too.</p>',
+    text:'<p>The <b>=</b> sign means that both sides are [[equal]]. The <b>'+AQ_NE+'</b> sign means that they are [[not equal]].</p><p>When one side changes, there are two ways to make the sides equal again. You can [[undo]] the change, or do the [[same]] to the other side.</p><p>When you solve an equation, you change one side on purpose. So you must change the [[other side]] too.</p>',
     extra:['opposite'],
-    hints:['Think of the scale when it was level. What was true about the two sides?','In the last rounds, you put the side back the way it was. What is that called?','When the left lost 2, what did you do to the right to make it level?','You changed one side on purpose. What has not changed yet?'],
+    hints:['Think of the scale when it was level. What was true about the two sides?','Think of the scale when it tipped. What did the sign on top tell you?','In the last rounds, you put the side back the way it was. What is that called?','When the left lost 2, what did you do to the right to make it level?','You changed one side on purpose. What has not changed yet?'],
     done:'That is the rule behind every equation.' },document.getElementById('doneBtn'));
 }
 
@@ -5454,7 +5513,7 @@ function applyLeft(){
   renderSideButtons();
   setPanLabels_leftApplied();
   setWorkingLine_leftApplied();
-  setPrompt('Now choose the SAME operation for the RIGHT side to keep it true! ➡','highlight');
+  setPrompt('The two sides are not equal now. Choose the SAME operation for the RIGHT side. ➡','highlight');
 }
 
 function applyRight(){
@@ -5853,7 +5912,7 @@ function setWorkingLine_leftApplied(){
   const opStr=_pendingOpStr;
   wlSet('lhs',italicVar(_preLhs),'color:var(--purple)');
   wlSet('mid',' '+opStr,'color:var(--coral)');
-  wlSet('eq',' = ','color:#999');
+  wlSet('eq',AQ_NE,'margin:0 .2em');          // only one side has changed, so the sides are not equal
   wlSet('rhs',_preRhs,'color:var(--coral);animation:wl-pulse 1s ease-in-out infinite');
   wlSet('end',null);
 }
@@ -6808,40 +6867,8 @@ const ROAD_Y   = 160;  // normal road level
 const SAG_DEPTH= 55;   // how much bridge sags — more dramatic now
 
 function setBridgeState(state){
-  if(state==='incomplete'){
-    // Spans reach only 1/3 of the way — raw broken ends over water
-    const leftEnd  = BANK_L  + (PYLON_L - BANK_L)  * 0.32;
-    const rightEnd = PYLON_R + (BANK_R  - PYLON_R)  * 0.68;
-    setSpanStraight('left',  BANK_L,   ROAD_Y, leftEnd,  ROAD_Y);
-    setSpanStraight('right', rightEnd, ROAD_Y, BANK_R,   ROAD_Y);
-    // Position broken edge indicators
-    positionBreakMarker('break-left',  leftEnd,  ROAD_Y);
-    positionBreakMarker('break-right', rightEnd, ROAD_Y);
-    setAttr('break-left',  'opacity','1');
-    setAttr('break-right', 'opacity','1');
-    // Cables droop — nothing holding them at bridge level
-    setAttr('cable-left',  'd','M 358,95 Q 230,168 20,175');
-    setAttr('cable-right', 'd','M 422,95 Q 550,168 760,175');
-  } else if(state==='sagging'){
-    // Bezier droop — significantly below road level
-    const lMidX=(BANK_L+PYLON_L)/2, lMidY=ROAD_Y+SAG_DEPTH;
-    const rMidX=(PYLON_R+BANK_R)/2, rMidY=ROAD_Y+SAG_DEPTH;
-    setSpanBezier('left',  BANK_L, ROAD_Y, lMidX, lMidY, PYLON_L, ROAD_Y);
-    setSpanBezier('right', PYLON_R,ROAD_Y, rMidX, rMidY, BANK_R,  ROAD_Y);
-    setAttr('break-left',  'opacity','0');
-    setAttr('break-right', 'opacity','0');
-    // Cables sag with the deck
-    setAttr('cable-left',  'd',`M 358,95 Q ${lMidX},${lMidY-10} ${BANK_L},${ROAD_Y}`);
-    setAttr('cable-right', 'd',`M 422,95 Q ${rMidX},${rMidY-10} ${BANK_R},${ROAD_Y}`);
-  } else {
-    // complete — straight, level, full span
-    setSpanStraight('left',  BANK_L,  ROAD_Y, PYLON_L, ROAD_Y);
-    setSpanStraight('right', PYLON_R, ROAD_Y, BANK_R,  ROAD_Y);
-    setAttr('break-left',  'opacity','0');
-    setAttr('break-right', 'opacity','0');
-    setAttr('cable-left',  'd','M 358,95 Q 230,128 20,162');
-    setAttr('cable-right', 'd','M 422,95 Q 550,128 760,162');
-  }
+  const type=state==='incomplete'?'div':'mul', t=state==='complete'?1:0;
+  drawSpan('left',type,t); drawSpan('right',type,t);
 }
 
 function positionBreakMarker(id, x, y){
@@ -6959,6 +6986,41 @@ function updateHangers(){
 }
 
 // Ghost spans — dashed green outlines at the resolved position
+// One half of the bridge, t of the way from broken (0) to repaired (1).
+// ÷ bridges are too short, so they grow to the tower. × bridges sag, so they lift.
+function drawSpan(side, eqType, t){
+  const L=side==='left', mix=(a,b)=>a+(b-a)*t, bank=L?BANK_L:BANK_R, tower=L?PYLON_L:PYLON_R;
+  let from;                                           // the broken cable: bend x, bend y, end x, end y
+  if(eqType==='div'){
+    const end=bank+(tower-bank)*(0.32+0.68*t);
+    if(L) setSpanStraight(side,bank,ROAD_Y,end,ROAD_Y); else setSpanStraight(side,end,ROAD_Y,bank,ROAD_Y);
+    positionBreakMarker('break-'+side,end,ROAD_Y);
+    setAttr('break-'+side,'opacity',String(1-t));
+    from=L?[230,168,20,175]:[550,168,760,175];
+  } else {
+    const mid=(bank+tower)/2, sag=SAG_DEPTH*(1-t);
+    if(t>=1) setSpanStraight(side,L?bank:tower,ROAD_Y,L?tower:bank,ROAD_Y);
+    else setSpanBezier(side,L?bank:tower,ROAD_Y,mid,ROAD_Y+sag,L?tower:bank,ROAD_Y);
+    setAttr('break-'+side,'opacity','0');
+    from=[mid,ROAD_Y+SAG_DEPTH-10,bank,ROAD_Y];
+  }
+  const to=L?[230,128,20,162]:[550,128,760,162], c=from.map((v,i)=>mix(v,to[i]).toFixed(1));
+  setAttr('cable-'+side,'d',`M ${L?358:422},95 Q ${c[0]},${c[1]} ${c[2]},${c[3]}`);
+}
+// "Try again" and a new problem must stop a movement that is still running. Each start gets a new number,
+// and a movement that belongs to an old number stops by itself.
+let _run=0;
+const stillThis=()=>{ const n=_run; return ()=>n===_run&&!_aq_sceneStop; };
+function repairSpan(side, eqType, onDone){
+  const ok=stillThis(), t0=performance.now();
+  (function frame(now){
+    if(!ok()) return;
+    const t=Math.min(Math.max(now-t0,0)/700,1);
+    drawSpan(side,eqType,1-Math.pow(1-t,3));
+    if(t<1) requestAnimationFrame(frame); else if(onDone) onDone();
+  })(t0);
+}
+
 function showGhost(side, show){
   const el=document.getElementById(`ghost-${side}`);
   if(!el) return;
@@ -6974,84 +7036,15 @@ function showGhost(side, show){
 
 // ══════════════════════════════════════════════════════════
 // BRIDGE RESOLVE ANIMATION
-// Ghost left → Ghost right → Animated repair → Snap lock → Car crosses
+// The left half was repaired when the left side was done.
+// Now: ghost right → right half repaired → snap lock → car crosses
 // ══════════════════════════════════════════════════════════
 function resolveBridge(onDone){
-  const eqType=problem.eqType;
-
-  // Phase 1 (0ms): Show left ghost
-  showGhost('left', true);
-
-  // Phase 2 (700ms): Show right ghost
+  showGhost('right', true);
   aqTimeout(()=>{
-    showGhost('right', true);
-  }, 700);
-
-  // Phase 3 (1500ms): Animated repair — spans lift/extend to meet the ghost
-  aqTimeout(()=>{
-    showGhost('left',  false);
     showGhost('right', false);
-    animateRepair(eqType, ()=>{
-      // Lock moment — brief green flash + subtle bounce
-      flashAndLock(()=>{
-        if(onDone) onDone();
-      });
-    });
-  }, 1500);
-}
-
-function animateRepair(eqType, onDone){
-  const dur=700;
-  const t0=performance.now();
-
-  if(eqType==='sagging'){
-    // Spans lift from sagging to straight
-    const lMidX=(BANK_L+PYLON_L)/2;
-    const rMidX=(PYLON_R+BANK_R)/2;
-    (function frame(now){
-      const t=Math.min((now-t0)/dur,1);
-      const ease=1-Math.pow(1-t,3); // ease-out cubic
-      const sag=SAG_DEPTH*(1-ease);
-      setSpanBezier('left',  BANK_L, ROAD_Y, lMidX, ROAD_Y+sag, PYLON_L, ROAD_Y);
-      setSpanBezier('right', PYLON_R,ROAD_Y, rMidX, ROAD_Y+sag, BANK_R,  ROAD_Y);
-      // Cables tighten with deck
-      setAttr('cable-left',  'd',`M 358,95 Q ${lMidX},${ROAD_Y+sag-10} ${BANK_L},${ROAD_Y}`);
-      setAttr('cable-right', 'd',`M 422,95 Q ${rMidX},${ROAD_Y+sag-10} ${BANK_R},${ROAD_Y}`);
-      if(t<1) requestAnimationFrame(frame);
-      else{
-        setSpanStraight('left',  BANK_L,  ROAD_Y, PYLON_L, ROAD_Y);
-        setSpanStraight('right', PYLON_R, ROAD_Y, BANK_R,  ROAD_Y);
-        setAttr('cable-left',  'd','M 358,95 Q 230,128 20,162');
-        setAttr('cable-right', 'd','M 422,95 Q 550,128 760,162');
-        if(onDone) onDone();
-      }
-    })(t0);
-
-  } else {
-    // Spans extend from short to full
-    const leftStart  = BANK_L  + (PYLON_L - BANK_L)  * 0.32;
-    const rightStart = PYLON_R + (BANK_R  - PYLON_R)  * 0.68;
-    (function frame(now){
-      const t=Math.min((now-t0)/dur,1);
-      const ease=1-Math.pow(1-t,3);
-      const leftEnd  = leftStart  + (PYLON_L - leftStart)  * ease;
-      const rightEnd = rightStart + (BANK_R  - rightStart) * ease;
-      setSpanStraight('left',  BANK_L,   ROAD_Y, leftEnd,  ROAD_Y);
-      setSpanStraight('right', rightEnd, ROAD_Y, BANK_R,   ROAD_Y);
-      positionBreakMarker('break-left',  leftEnd,  ROAD_Y);
-      positionBreakMarker('break-right', rightEnd, ROAD_Y);
-      if(t<1) requestAnimationFrame(frame);
-      else{
-        setSpanStraight('left',  BANK_L,  ROAD_Y, PYLON_L, ROAD_Y);
-        setSpanStraight('right', PYLON_R, ROAD_Y, BANK_R,  ROAD_Y);
-        setAttr('break-left',  'opacity','0');
-        setAttr('break-right', 'opacity','0');
-        setAttr('cable-left',  'd','M 358,95 Q 230,128 20,162');
-        setAttr('cable-right', 'd','M 422,95 Q 550,128 760,162');
-        if(onDone) onDone();
-      }
-    })(t0);
-  }
+    repairSpan('right', problem.eqType, ()=>flashAndLock(()=>{ if(onDone) onDone(); }));
+  }, 700);
 }
 
 function flashAndLock(onDone){
@@ -7167,8 +7160,9 @@ function driveCarAcross(onDone){
   const startX=getCarStartX();
   const endX=getCarEndX();
   const dur=2000;
-  const t0=performance.now();
+  const t0=performance.now(), ok=stillThis();
   (function frame(now){
+    if(!ok()) return;
     const t=Math.min((now-t0)/dur,1);
     const ease=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
     setCarX(startX+(endX-startX)*ease);
@@ -7199,7 +7193,8 @@ function animateStrikethrough(onDone){
 
   let done=0;
   const total=lhsCancels.length+(rhsCancels.length>0?1:0);
-  const checkDone=()=>{done++;if(done>=total&&onDone)onDone();};
+  const ok=stillThis();   // a movement from before "Try again" must not finish on the new problem
+  const checkDone=()=>{if(!ok())return;done++;if(done>=total&&onDone)onDone();};
 
   // LHS: draw diagonal slash through each cancel token
   lhsCancels.forEach(el=>{
@@ -7226,6 +7221,7 @@ function animateStrikethrough(onDone){
       const t=Math.min((now-t0)/dur,1);
       line.setAttribute('x2',String(bbox.x+bbox.width*0.1+(targetX2-(bbox.x+bbox.width*0.1))*t));
       line.setAttribute('y2',String(bbox.y+bbox.height*0.9+(targetY2-(bbox.y+bbox.height*0.9))*t));
+      if(!ok())return;
       if(t<1){requestAnimationFrame(grow);}
       else{
         aqTimeout(()=>{
@@ -7241,7 +7237,7 @@ function animateStrikethrough(onDone){
   if(rhsCancels.length>0){
     // Find all rhs elements (everything right of equals)
     const rhsEls=Array.from(rail.children).filter(el=>{
-      if(el.id==='wr-equals') return false;
+      if(el.id==='wr-equals'||el.id==='wr-ne') return false;
       const x=parseFloat(el.getAttribute('x')||el.getAttribute('x1')||0);
       return x>=WR_CX;
     });
@@ -7385,7 +7381,11 @@ function updateViewBox(){
   applyWorkingRailViewBox();
   updateWorkingRailStaticSizing();
   // Redraw working line with new font sizes
-  if(equationState) setWorkingLine_idle();
+  // (turning the phone halfway through a step must not bring back a false line)
+  if(equationState){
+    if(interactionState&&interactionState.appliedToLeft&&!interactionState.appliedToRight) setWorkingLine_leftApplied();
+    else setWorkingLine_idle();
+  }
   requestAnimationFrame(positionBridgeLabels);
 }
 window.addEventListener('resize',updateViewBox);
@@ -7509,7 +7509,7 @@ function wrClear(){
   if(!rail) return;
   // Remove everything except the equals sign
   Array.from(rail.children).forEach(el=>{
-    if(el.id!=='wr-equals') el.remove();
+    if(el.id!=='wr-equals' && el.id!=='wr-ne') el.remove();
   });
 }
 
@@ -7616,7 +7616,7 @@ function setWorkingLine_idle(){
   if(!equationState) return;
   const rail=document.getElementById('working-rail');
   if(!rail) return;
-  wrClear();
+  wrClear(); setSign(true);
 
   const lhsExpr=equationState.lhs;
   const rhsExpr=equationState.rhs;
@@ -7636,7 +7636,7 @@ function setWorkingLine_leftApplied(){
   if(!_preLhsExpr||!_preRhsExpr||!_pendingOp) return;
   const rail=document.getElementById('working-rail');
   if(!rail) return;
-  wrClear();
+  wrClear(); setSign(false);
   const k=_pendingOp.value;
 
   if(_pendingOp.kind==='div'){
@@ -7686,7 +7686,7 @@ function setWorkingLine_rightApplied(){
   if(!_preLhsExpr||!_preRhsExpr||!_pendingOp) return;
   const rail=document.getElementById('working-rail');
   if(!rail) return;
-  wrClear();
+  wrClear(); setSign(true);
   const k=_pendingOp.value;
 
   if(_pendingOp.kind==='div'){
@@ -7764,6 +7764,13 @@ function setPanLabels_rightApplied(){ setWorkingLine_rightApplied(); }
 
 // wrSetEquals — still used in resolveStep
 function wrSetEquals(fill){ setAttr('wr-equals','fill',fill||'#999'); }
+// The sign on the working line and the sign on the tower: ≠ while only one side has changed, = at every other time.
+function setSign(equal){
+  const x=getWrCX(), y=getWrMID(), h=getWrEqualsSize()*.32, w=h*.45, o=equal?'0':'1';
+  wrSetEquals(equal?'#999':'#D9533B');
+  Object.entries({x1:x-w,y1:y+h,x2:x+w,y2:y-h,'stroke-width':getWrEqualsSize()*.1,opacity:o}).forEach(([k,v])=>setAttr('wr-ne',k,v));
+  setAttr('plaque-ne','opacity',o);
+}
 // wrLhsPlain / wrRhsPlain — still used in resolveStep
 function wrLhsPlain(text,fill){
   const rail=document.getElementById('working-rail');
@@ -7837,7 +7844,7 @@ function afterResolve(){
   if(interactionState.wrappersRemaining.length===0&&isSolved(equationState)){
     equationState.solved=true;
     const score=_aq_missed.has(problem.id)?0:1;      // 1 = right on the first try
-    _aq_recordSolve(problem.id, score);
+    _aq_recordSolve(problem.id, score); setActiveProb(problem.id);
 
     const v=problem.variable;
     const opStr=_pendingOpStr||'';
@@ -7873,7 +7880,7 @@ function afterResolve(){
 // INTERACTION
 // ══════════════════════════════════════════════════════════
 function loadProblem(p){
-  aqClearTimers();  // a queued step from the OLD problem must never touch the NEW one
+  _run++; aqClearTimers();  // a queued step from the OLD problem must never touch the NEW one
   problem=dc(p);
   equationState=freshEquationState(p);
   interactionState=freshInteractionState(p);
@@ -7942,7 +7949,8 @@ function applyLeft(){
   renderSideButtons();
   setPanLabels_leftApplied();
   setWorkingLine_leftApplied();
-  setPrompt('Now do the same to the RIGHT side to keep it true! ➡','highlight');
+  repairSpan('left', problem.eqType);        // this half is mended; the car still waits for the other half
+  setPrompt('The two sides are not equal now. Do the same to the RIGHT side. ➡','highlight');
 }
 
 function applyRight(){
@@ -7978,7 +7986,7 @@ function applyRight(){
 }
 
 function resetInteraction(){
-  aqClearTimers();  // cancel any in-flight animation steps before restoring state
+  _run++; aqClearTimers();  // cancel any in-flight animation steps before restoring state
   setPhaseDim(false);  // Fix B: reset always restores live controls
   if(!problem) return;
   equationState=freshEquationState(problem);
@@ -8069,7 +8077,7 @@ function renderTiles(){
   if(!leftDone){
     label.textContent='↓ Choose your operation';
   } else {
-    label.textContent='↓ Now choose the operation for the RIGHT side';
+    label.textContent='↓ Now choose for the RIGHT side';
   }
   // Fix F: stage tiles in a fragment, attach once (see Act 3's twin comment).
   const frag=document.createDocumentFragment();
@@ -8361,19 +8369,11 @@ function dismissCelebration(){
 // ══════════════════════════════════════════════════════════
 // PROBLEM SELECTOR + INIT
 // ══════════════════════════════════════════════════════════
+let _showLine=()=>{};
 function buildProbRow(){
-  const row=document.getElementById('prob-row');
-  ACT4_PROBLEMS.forEach(p=>{
-    const btn=document.createElement('button');
-    btn.className='prob-btn';btn.id='prob-'+p.id;btn.textContent=p.label;
-    btn.onclick=()=>{setActiveProb(p.id);loadProblem(p);aqScrollPastPicker(row);};
-    row.appendChild(btn);
-  });
+  _showLine=AQLine(document.getElementById('prob-row'),ACT4_PROBLEMS.map(p=>p.label),i=>{ const p=ACT4_PROBLEMS[i]; loadProblem(p); setActiveProb(p.id); window.scrollTo({top:0,behavior:'smooth'}); });
 }
-function setActiveProb(id){
-  document.querySelectorAll('.prob-btn').forEach(b=>b.classList.remove('active'));
-  const el=document.getElementById('prob-'+id);if(el)el.classList.add('active');
-}
+function setActiveProb(id){ _showLine(ACT4_PROBLEMS.findIndex(p=>p.id===id), i=>_aq_solvedIds.has(ACT4_PROBLEMS[i].id)); }
 
 /* ---- Act-complete tracking (added at merge; standalone never persisted) ---- */
 const _aq_solvedIds = new Set();
@@ -8700,19 +8700,14 @@ function scoreQuestion(steps,wrongOrder,solved){
 
 // ══════════════════════════════════════════════════════════
 // OPERATION CHOICES offered to the student each step.
-// We surface plausible inverses incl. the order-of-ops trap.
+// The first equation gives two, so the only question is the ORDER.
+// After that there are four, so the student must also choose the INVERSE.
 // ══════════════════════════════════════════════════════════
 function currentOpChoices(){
-  // Pull values from the original problem so traps stay constant.
-  const w=problem.wrappersOuterToInner;
-  const addW=w.find(x=>x.kind==='add');
-  const mulW=w.find(x=>x.kind==='mul');
-  const choices=[];
-  const divW=w.find(x=>x.kind==='div');
-  if(addW) choices.push({kind:'add',value:-addW.value}); // subtract/add inverse
-  if(mulW) choices.push({kind:'div',value:mulW.value});  // div undoes mul
-  if(divW) choices.push({kind:'mul',value:divW.value});  // mul undoes div (the opposite!)
-  return choices;
+  const w=problem.wrappersOuterToInner, addW=w.find(x=>x.kind==='add'), k=(w.find(x=>x.kind!=='add')||{}).value;
+  if(problem===PROBLEMS[0]) return [{kind:'add',value:-addW.value},{kind:'div',value:k}];
+  const n=addW?Math.abs(addW.value):0;
+  return (n?[{kind:'add',value:n},{kind:'add',value:-n}]:[]).concat([{kind:'mul',value:k},{kind:'div',value:k}]);
 }
 
 // ══════════════════════════════════════════════════════════
@@ -8729,8 +8724,8 @@ function selectOp(op){
   if(is.wrappersRemaining[0] && is.wrappersRemaining[0].kind==='add' && (op.kind==='div'||op.kind==='mul')){
     is.wrongOrderAttempt=true; _aq_missed.add(problem.id);   // flagged for scoring only
     try{ __aqCtx.recordAttempt({family:'tightrope', reason:'wrong-order', problem:problem.id, chosen:opLabel(op), expected:opLabel(getCorrectInverse(is.wrappersRemaining))}); }catch(e){}
-    if(op.kind==='div'){ showTrapWarning(); }
-    else { render('Undo the outer term first. You CAN multiply now, but it makes the numbers bigger and you’d still have to subtract.','warn'); }
+    if(op.kind==='div' && equationState.lhs.inner.type==='mul'){ showTrapWarning(); }
+    else { render('You CAN '+(op.kind==='div'?'divide':'multiply')+' both sides now, but it does not help to get '+problem.variable+' alone. Which part is furthest from '+problem.variable+'? Undo that first.','warn'); }
     return;                                          // stay in choosingOp; nothing committed
   }
 
@@ -8742,17 +8737,31 @@ function selectOp(op){
     const term=addW?((addW.value<0?'\u2212 ':'+ ')+Math.abs(addW.value)):'that term';
     const lhs=equationState.lhs;
     const next=lhs.type==='mul'
-      ? 'What\u2019s left is '+(lhs.coeff)+lhs.variable+' — now divide by '+lhs.coeff+' to free '+lhs.variable+'.'
+      ? 'What\u2019s left is '+(lhs.coeff)+lhs.variable+'. What is still attached to '+lhs.variable+', and what undoes it?'
       : lhs.type==='div'
-      ? 'What’s left is '+displayExpr(lhs)+' — now MULTIPLY by '+lhs.divisor+' (the opposite of dividing) to free '+lhs.dividend.variable+'.'
+      ? 'What’s left is '+displayExpr(lhs)+'. What is still happening to '+lhs.dividend.variable+', and what undoes it?'
       : 'Now undo the remaining operation.';
     render('You already undid the  '+term+'  — that layer\u2019s gone. '+next,'info');
     return;
   }
 
+  // ── SAME OPERATION AGAIN ───────────────────────────────────────────
+  // The right layer, but the operation repeats it and does not undo it.
+  // Say what it would do. The student still works out the inverse.
+  const inv=getCorrectInverse(is.wrappersRemaining);
+  if(inv && !opsEqual(op,inv)){
+    _aq_missed.add(problem.id);
+    try{ __aqCtx.recordAttempt({family:'tightrope', reason:'wrong-operation', problem:problem.id, side:'left', chosen:opLabel(op), expected:opLabel(inv)}); }catch(e){}
+    const v=problem.variable, w=is.wrappersRemaining[0], was=w.kind==='add'?(w.value<0?'− ':'+ ')+Math.abs(w.value):(w.kind==='mul'?'× ':'÷ ')+w.value;
+    const would=w.kind==='add' ? displayExpr(equationState.lhs.inner)+(w.value<0?' − ':' + ')+2*Math.abs(w.value)
+      : w.kind==='mul' ? w.value*w.value+v : v+'÷'+w.value*w.value;
+    render(opLabel(op)+' would make the left side '+would+'. That does the same thing again, so '+v+' is still not alone. What undoes '+was+'?','warn');
+    return;                                          // nothing committed
+  }
+
   is.pendingOp=dc(op);
   is.stepPhase='applyingLeft';
-  render('Selected '+opLabel(op)+'. Apply it to ONE side first — watch the pole tilt because the sides are no longer equal.','info');
+  render('Selected '+opLabel(op)+'. Apply it to the LEFT side first, and watch the pole.','info');
 }
 
 // ── Trap warning overlay control ──
@@ -8796,10 +8805,8 @@ function applyLeft(){
   is.appliedToLeft=true;
   is.stepPhase='applyingRight';
   is.steps.push({op,side:'left',correct:isCorrect,timestamp:Date.now()});
-  const dir = op.kind==='add'
-    ? (op.value<0?'UP — that side is now lighter':'DOWN — that side is now heavier')
-    : 'sideways — that side is scaled';
-  render('Left side now reads the written-in step. The pole pitches '+dir+'. It is unbalanced because the right side has not had '+opLabel(op)+' yet. Balance it.','warn');
+  const up=op.kind==='div'||(op.kind==='add'&&op.value<0);
+  render('The left side is '+(up?'lighter':'heavier')+' now, so the two sides are not equal. Do the same to the RIGHT side.','warn');
 }
 
 function applyRight(){
@@ -8810,7 +8817,7 @@ function applyRight(){
   is.stepPhase='balanced';
   is.pulsing=true;                         // zero-pair now pulses, inviting the cancel
   is.steps.push({op,side:'right',correct:isCorrect(op),timestamp:Date.now()});
-  render('Both sides now carry '+opLabel(op)+'. The pole swings back to LEVEL — balance restored. The cancelling pair is pulsing: tap “Resolve” to cancel it.','good');
+  render('Both sides have '+opLabel(op)+' now, so they are equal again. Tap “Resolve”.','good');
 }
 function isCorrect(op){return opsEqual(op,getCorrectInverse(interactionState.wrappersRemaining));}
 
@@ -8827,6 +8834,7 @@ function setPhaseDim(on){
 function resolveStep(){
   const is=interactionState, op=is.pendingOp;
   if(!is.pulsing) return;
+  if(Date.now()-(+document.getElementById('sideRow').dataset.at||0)<400) return;   // a double tap on RIGHT must not also press Resolve
   const wasCorrect=isCorrect(op);
   // Snapshot BEFORE values so the strike animation shows the real operands
   // (2x over 2, or 11 + 4) instead of the already-collapsed result.
@@ -8843,6 +8851,7 @@ function resolveStep(){
   setPhaseDim(true);   // Fix B: quiet the controls — the strike is the lesson now
   render(null);                            // shows strike-through state, slowly drawing
   setTimeout(()=>{
+    if(is!==interactionState) return;   // the student pressed Reset while it was playing
     setPhaseDim(false);  // Fix B: strike finished — hand control back
     is.workLeft=null; is.workRight=null; is.lhsBefore=null; is.rhsBefore=null;
     if(is.wrappersRemaining.length===0 && isSolved(equationState)){
@@ -8997,9 +9006,8 @@ function render(msg,tone){
     if(is.workLeft) html+=' <span class="'+pairCls+'">'+is.workLeft+'</span>';
     return html;
   }
-  eqEl.innerHTML=leftSide()+'  =  '+rightSide();
-
   const unbal = is.appliedToLeft && !is.appliedToRight;
+  eqEl.innerHTML=leftSide()+(unbal?'  '+AQ_NE+'  ':'  =  ')+rightSide();   // one side changed: not equal
   eqEl.className='eq'+(es.solved?' solved':(unbal?' unbal':''));
 
   // ── Walker tilt: subtract a side→lighter→that side RISES; add→heavier→drops ──
@@ -9051,6 +9059,10 @@ function render(msg,tone){
   R.disabled=!is.appliedToLeft||is.appliedToRight||es.solved;
   RES.disabled=!is.pulsing;
   RES.classList.toggle('ready',is.pulsing);
+  // LEFT and RIGHT make way for Resolve once both sides have been done, so everything fits on one screen
+  const both=is.pulsing||is.stepPhase==='striking', sr=document.getElementById('sideRow');
+  if(both&&!sr.classList.contains('both')) sr.dataset.at=Date.now();
+  sr.classList.toggle('both',both);
 
   // ── state readout + log ──
   document.getElementById('stateOut').innerHTML=
@@ -9108,6 +9120,7 @@ function _aq_onSolved(p, score){
   }
   _aq_solvedIds.add(p.id);
   _aq_solvedScores.push(score);
+  setActiveChip(_aq_chips[PROBLEMS.indexOf(p)]);
   // per-question row for the teacher-facing Flight Record
   try{ if(typeof __aqCtx!=='undefined') __aqCtx.recordResult({family:'tightrope', problem:p.id, correct:score===1, score:score}); }catch(e){}
 
@@ -9149,22 +9162,10 @@ const picker=document.getElementById('picker');
 function updatePickerFade(){
   picker.classList.toggle('scrollable', picker.scrollWidth > picker.clientWidth + 1);
 }
-function setActiveChip(btn){
-  [...picker.children].forEach(c=>c.classList.remove('active'));
-  btn.classList.add('active');
-  try{ if(btn.scrollIntoView) btn.scrollIntoView({behavior:'smooth', inline:'center', block:'nearest'}); }catch(e){}
-}
-const _aq_chips=[];
-PROBLEMS.forEach((p,i)=>{
-  const b=document.createElement('button');
-  b.textContent=String(i+1);
-  b.title=p.label;
-  b.setAttribute('aria-label','Problem '+(i+1)+': '+p.label);
-  b.onclick=()=>{setActiveChip(b); loadProblem(p); aqScrollPastPicker(picker);};
-  if(i===0) b.classList.add('active');
-  picker.appendChild(b);
-  _aq_chips[i]=b;
-});
+const _showLine=AQLine(picker,PROBLEMS.map(p=>p.label),i=>{ loadProblem(PROBLEMS[i]); setActiveChip(_aq_chips[i]); window.scrollTo({top:0,behavior:'smooth'}); });
+const _aq_chips=[...picker.children];
+function setActiveChip(btn){ _showLine(_aq_chips.indexOf(btn), i=>_aq_solvedIds.has(PROBLEMS[i].id)); }
+setActiveChip(_aq_chips[0]);
 updatePickerFade();
 window.addEventListener('resize', updatePickerFade);
 // Merge-time teardown: drop the resize listener and cancel any pending
@@ -9797,12 +9798,13 @@ function buildPuzzles(seed){
 /* ── drawing a brick: the working-rail line, operation written on both sides ── */
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function sideHTML(s){ return esc(s).replace(/x/g, '<span class="a6-x">x</span>'); }
-function brickHTML(b){
+// judged: the student has already judged this line, so an untrue = is now shown as ≠.
+function brickHTML(b, judged){
   const base = b.kind === 'work' ? b.base : b.eq;
   const [L, R] = E.renderBrick(E.stateBrick(base)).split(' = ');
   const w = b.kind === 'work' ? E.witnessMarks(b) : { left:null, right:null };
   return '<span>' + sideHTML(L) + (w.left ? ' <span class="a6-op">' + esc(w.left) + '</span>' : '') + '</span>'
-       + '<span class="a6-eqs">=</span>'
+       + '<span class="a6-eqs">' + (judged && E.tipOf(b, judged) ? AQ_NE : '=') + '</span>'
        + '<span>' + sideHTML(R) + (w.right ? ' <span class="a6-op">' + esc(w.right) + '</span>' : '') + '</span>';
 }
 const FLAG = '<svg class="a6-flag" viewBox="0 0 24 32" aria-hidden="true"><path d="M4,32 V3" stroke="#3D2B1F" stroke-width="3" stroke-linecap="round"/>'
@@ -9814,6 +9816,8 @@ const CASTLE = '<div class="a6-castle"><div class="a6-turret l">' + FLAG + '</di
   + '<svg class="a6-cracks" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'
   + '<path vector-effect="non-scaling-stroke" d="M2,0 L4,13 L1.2,27 L4,42 L1.5,58 L4.2,72 L2,86"/><path vector-effect="non-scaling-stroke" d="M98,6 L96,20 L98.8,36 L96,50 L98.5,66 L95.8,80 L98,94"/></svg>'
   + '</div><div class="a6-grass"></div></div></div>';
+
+const rightAnswer = p => p.chain[p.chain.length - 1].eq.r;      // the true value of x in one castle
 
 /* ── state ── */
 let seed = 0, puzzles = [], idx = 0, scores = [], tries = 0;
@@ -9931,7 +9935,7 @@ function startPuzzle(i, introSeen){
     renderTray();
   } else {
     setPrompt(E.tipOf(wall[pz.badIndex], cur.chain[cur.chain.length - 1].eq.r)
-      ? 'The tower is leaning, because on one line the two sides are not equal. Read from the top and tap that brick.'
+      ? 'The tower is leaning. On one line the builder wrote =, but the two sides are not equal. Read from the top and tap that brick.'
       : 'The tower stands straight, so both sides are equal on every line. But the gate is jammed: one step does not help to get x alone. Tap that brick.');
   }
 }
@@ -10003,7 +10007,7 @@ function tryCandidate(btn){
   const before = cur.step.mode === 'fill' ? null : cur.pz.flawedChain[gapIndex];
   setTower(c.brick);                                  // the castle answers too: it leans, or the gate jams
   if(gap){
-    gap.innerHTML = brickHTML(c.brick); gap.classList.remove('ready'); gap.classList.add('crooked');
+    gap.innerHTML = btn.innerHTML = brickHTML(c.brick, rightAnswer(cur)); gap.classList.remove('ready'); gap.classList.add('crooked');
     later(() => { const g = document.getElementById('a6-gap'); if(!g) return;
       g.classList.remove('crooked'); g.classList.add('ready'); g.textContent = '?'; setTower(before); }, 1700);
   }
@@ -10028,10 +10032,11 @@ function knockOut(){
   if(verdict.hit){
     phase = 'replace';
     const el = document.querySelector('#a6-wall [data-i="' + i + '"]');
-    if(el) el.classList.add('crumble');
+    const tip = E.tipOf(pz.flawedChain[i], rightAnswer(cur));
+    if(el){ el.innerHTML = brickHTML(pz.flawedChain[i], rightAnswer(cur)); later(() => el.classList.add('crumble'), tip ? 1300 : 0); }   // read the ≠ first
     setPrompt('Good inspecting! ' + E.explainFlaw(pz.flawedChain[i], pz.flawedChain[i - 1])
       + ' Now choose the brick that belongs here.', 'good');
-    later(() => { gapIndex = i; renderWall(); renderTray(); }, 520);
+    later(() => { gapIndex = i; renderWall(); renderTray(); }, tip ? 1820 : 520);
     return;
   }
   tries++;
@@ -10082,7 +10087,7 @@ function showScroll(){
   const n = avg >= 0.99 ? 3 : avg >= 0.7 ? 2 : 1, first = scores.filter(v => v === 1).length;
   let who = ''; try{ who = AQ.flight.student(); }catch(e){}
   const found = puzzles.filter(p => p.step.mode === 'error').map(p =>
-    '<div><b>' + brickHTML(p.pz.flawedChain[p.pz.badIndex]) + '</b><span class="a6-why">' + FOUND[p.pz.errorType] + '</span></div>').join('');
+    '<div><b>' + brickHTML(p.pz.flawedChain[p.pz.badIndex], rightAnswer(p)) + '</b><span class="a6-why">' + FOUND[p.pz.errorType] + '</span></div>').join('');
   body.insertAdjacentHTML('beforeend', '<div class="a6-scroll" id="a6-scroll"><span class="a6-role">Royal Inspector</span>'
     + '<div class="a6-who">' + esc(who || 'You') + '</div><p>built and inspected the Castle of X</p>'
     + '<div aria-label="' + n + (n === 1 ? ' star' : ' stars') + '">' + Array.from({ length:n }, (_, i) => '<span class="a6-pop" style="animation-delay:' + (.5 + i * .3) + 's">⭐</span>').join('') + '</div>'
