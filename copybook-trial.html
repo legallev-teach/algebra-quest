@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algebra Quest Copybook</title>
+<meta name="claude:search" content="A practice page from the Algebra Quest maths game. The student solves an equation by building every line of working from loose numbers, signs and a division bar on a ruled copybook page. A line leans when its two sides are not equal.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:ital,wght@0,700;0,800;1,800&display=swap" rel="stylesheet">
+<style>
+  :root{ color-scheme:light; --ink:#3D2B1F; --cream:#FFF7EC; --paper:#FFFEFA; --rule:#BFE3DC; --teal:#0E7468; --orange:#FF7A1A; --op:#B4470B; --soft:#75634A; }
+  *{ box-sizing:border-box; min-width:0; }
+  html,body{ height:100%; margin:0; }
+  body{ background:var(--cream); color:var(--ink); font:700 16px/1.35 Nunito,system-ui,sans-serif; display:flex; justify-content:center; overflow:hidden; }
+  .app{ width:100%; max-width:560px; height:100dvh; display:flex; flex-direction:column; user-select:none; -webkit-user-select:none; }
+  header{ background:#2BBFA4; border-bottom:3px solid var(--ink); padding:9px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  h1{ font:400 20px/1.1 'Fredoka One',Nunito,sans-serif; margin:0; }
+  header span{ font-size:15px; }
+  /* the page of the copybook */
+  .page{ flex:1; overflow-y:auto; background:var(--paper); position:relative; padding:6px 10px 14px 34px; }
+  .page::before{ content:''; position:absolute; left:26px; top:0; bottom:0; width:2px; background:#FF9E8A; }
+  .line{ display:grid; grid-template-columns:minmax(0,1.32fr) 26px minmax(0,1fr); align-items:center; min-height:52px; border-bottom:2px solid var(--rule); transition:transform .45s cubic-bezier(.3,1.5,.5,1); }
+  .line.leanL{ transform:rotate(-3.5deg); } .line.leanR{ transform:rotate(3.5deg); }
+  .side{ display:flex; align-items:center; min-height:44px; } .side.L{ justify-content:flex-end; }
+  .eq{ text-align:center; font-size:25px; font-weight:800; }
+  .frac{ display:flex; flex-direction:column; align-items:center; } .bar{ width:100%; min-width:34px; height:12px; display:flex; align-items:center; } .bar::before{ content:''; width:100%; height:3px; background:var(--ink); border-radius:2px; }
+  .zone{ display:flex; align-items:center; justify-content:center; min-height:34px; min-width:30px; }
+  .pc{ font-size:25px; font-weight:800; line-height:34px; min-width:17px; text-align:center; position:relative; } .pc.x{ font-style:italic; color:var(--teal); } .pc.op{ color:var(--op); min-width:23px; }
+  .struck::after{ content:''; position:absolute; left:-2px; right:-2px; top:50%; height:3px; background:#E2553D; border-radius:2px; transform:rotate(-20deg); animation:strike .4s both; } @keyframes strike{ from{ width:0; right:auto; } }
+  /* the line being written */
+  .now{ border-bottom:0; margin:7px 0; gap:0; } .now .side{ border:2.5px dashed #C9B68F; border-radius:12px; padding:3px 4px; min-height:54px; background:#FFFBF0; cursor:pointer; }
+  .now .side.on{ border:2.5px solid var(--orange); background:#FFF3E2; }
+  .now .pc{ touch-action:none; cursor:grab; min-width:21px; line-height:42px; border-radius:7px; } .now .pc.op{ min-width:24px; } .now .long .pc{ font-size:21px; min-width:16px; } .now .long .pc.op{ min-width:18px; }
+  .now .zone{ min-height:42px; flex:0 1 auto; } .now .L>.zone{ margin-left:auto; } .now .frac .zone{ min-height:38px; padding:0 6px; border-radius:8px; }
+  .now .frac .zone.at{ background:#FFE2C2; } .now .bar{ cursor:pointer; height:14px; }
+  .caret{ width:3px; height:28px; border-radius:2px; background:var(--orange); margin:0 2px; animation:blink 1.1s steps(2) infinite; } .drop{ width:4px; height:34px; border-radius:2px; background:var(--teal); margin:0 3px; } @keyframes blink{ 50%{ opacity:.15; } }
+  .gone{ opacity:.25; }
+  .done .line:last-of-type{ background:#D9F5EF; border-radius:10px; }
+  .proof{ margin:14px 0 0; font-size:18px; } .proof b{ color:var(--teal); }
+  /* what the page says */
+  .say{ border-top:3px solid var(--ink); background:#FFE9B8; padding:9px 14px; min-height:66px; display:flex; align-items:center; font-size:16.5px; } .say.good{ background:#C9F0E8; } .say.lean{ background:#FFD9C2; }
+  /* the loose pieces */
+  .tray{ background:var(--cream); border-top:3px solid var(--ink); padding:9px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .keys{ display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:6px; }
+  .keys .pc,.acts button{ background:var(--paper); border:2px solid var(--ink); border-radius:11px; box-shadow:0 2px 0 var(--ink); cursor:grab; color:var(--ink); }
+  .keys .pc{ touch-action:none; line-height:42px; min-width:0; font-family:inherit; padding:0; } .keys .pc.x{ color:var(--teal); } .keys .pc.op{ color:var(--op); } .keys .pc:active{ transform:translateY(2px); box-shadow:none; }
+  .keys .pc.by svg{ display:block; margin:5px auto; }
+  .acts{ display:grid; grid-template-columns:auto auto auto 1fr; gap:7px; margin-top:9px; }
+  .acts button{ font:800 15px Nunito,system-ui,sans-serif; min-height:46px; padding:0 11px; cursor:pointer; } .acts .check{ background:var(--orange); font-size:17px; }
+  .ghost{ position:fixed; z-index:9; pointer-events:none; transform:translate(-50%,-90%) scale(1.15); background:var(--paper); border:2px solid var(--ink); border-radius:11px; min-width:42px; line-height:42px; box-shadow:0 8px 16px rgba(61,43,31,.35); }
+  button:focus-visible,.keys .pc:focus-visible{ outline:3px solid var(--teal); outline-offset:2px; }
+  [hidden]{ display:none!important; }
+  @media (max-width:350px){ .page{ padding-left:24px; padding-right:6px; } .page::before{ left:18px; } .now .pc{ min-width:17px; font-size:22px; } .now .pc.op{ min-width:19px; } .acts button{ padding:0 8px; font-size:14px; } .acts .check{ font-size:15px; } }
+  @media (max-height:600px){ .say{ min-height:54px; padding:6px 12px; font-size:15px; } .keys .pc{ line-height:36px; } .acts button{ min-height:42px; } }
+  @media (max-height:480px) and (min-width:600px){ .app{ max-width:none; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr auto; } header{ grid-column:1/-1; padding:5px 14px; } .page{ grid-row:2/4; } .say{ border-top:0; border-left:3px solid var(--ink); } .tray{ border-left:3px solid var(--ink); } }
+  @media (prefers-reduced-motion:reduce){ *{ animation:none!important; transition:none!important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>Copybook</h1><span>Build every line yourself</span></header>
+  <div class="page" id="page"></div>
+  <div class="say" id="say" role="status" aria-live="polite"></div>
+  <div class="tray" id="tray"><div class="keys" id="keys"></div>
+    <div class="acts"><button type="button" id="back" aria-label="Remove the last piece">⌫</button><button type="button" id="copy">Copy line</button><button type="button" id="help">Help</button><button type="button" class="check" id="check">Check my line</button></div></div>
+</div>
+<script>
+"use strict";
+/* ═══ THE EQUATIONS: a·x + b = c, and the answer ═══ */
+const EQS=[ { a:2,b:4,c:10,x:3 }, { a:3,b:-5,c:7,x:4 } ];
+
+/* A side of a line is a list of pieces, and perhaps a second list under a division bar:  { num:['2','x','+','4'], den:null } */
+const side=(t='',d=null)=>({ num:[...t], den:d===null?null:[...d] }), M='−';
+let eqNo=0, E, lines, cur, focus, stage, hint, over;
+
+/* ═══ 1. READING A SIDE ═══   pieces in -> how many x's and how many ones it is worth, or what is unfinished */
+function read(t){
+  if(!t.length) return { bad:'empty' };
+  const terms=[]; let i=0;
+  while(i<t.length){
+    let sign=1; if(t[i]==='+'||t[i]===M){ if(t[i]===M) sign=-1; i++; } else if(terms.length) return { bad:'join' };
+    let k=1, xs=0, got=false;
+    for(;;){ let n=''; while(/\d/.test(t[i]||'')) n+=t[i++]; if(n){ k*=+n; got=true; } if(t[i]==='x'){ xs++; i++; got=true; } else if(!n) return { bad:'sign' };
+      if(/\d/.test(t[i]||'')||t[i]==='x') return { bad:'after' }; if(t[i]==='×'){ i++; continue; } break; }
+    if(!got) return { bad:'sign' }; if(xs>1) return { bad:'xx' }; terms.push({ v:sign*k, x:!!xs });
+  }
+  return { terms, a:terms.reduce((s,q)=>s+(q.x?q.v:0),0), b:terms.reduce((s,q)=>s+(q.x?0:q.v),0) };
+}
+function worth(s){ const n=read(s.num); if(n.bad) return n; let d=1; if(s.den){ const q=read(s.den); if(q.bad) return { bad:q.bad==='empty'?'under':q.bad }; if(q.a||!q.b) return { bad:'under' }; d=q.b; } return { a:n.a/d, b:n.b/d, key:n.terms.map(q=>q.v+(q.x?'x':'')).sort().join(' ')+(s.den?' / '+d:'') }; }
+const same=(p,q)=>Math.abs(p.a-q.a)<1e-9&&Math.abs(p.b-q.b)<1e-9;
+
+/* ═══ 2. JUDGING A LINE ═══
+   Three different things can be wrong, and each gets its own answer:
+   the line is not equal (it leans) · it is true but does not help · it is true but the working was skipped */
+const key=(...t)=>t.sort().join(' ');
+function wanted(n){ const { a,b,c,x }=E; return [ [key(a+'x',''+b,''+-b),key(''+c,''+-b)], [a+'x',''+(c-b)], [a+'x / '+a,(c-b)+' / '+a], ['1x',''+x] ][n]; }
+const undoB=()=>E.b>0?'takes '+E.b+' away from':'adds '+-E.b+' to', showB=()=>(E.b>0?M:'+')+' '+Math.abs(E.b), outer=()=>(E.b>0?'+':M)+' '+Math.abs(E.b);
+const textOf=s=>s.num.join('').replace(/([+−×])/g,' $1 ').trim()+(s.den?' over '+s.den.join(''):'');
+function judge(){
+  const L=worth(cur.L), R=worth(cur.R), P=lines[lines.length-1], PL=worth(P.L), PR=worth(P.R), tidy=stage%2===1;
+  for(const [w,name] of [[L,'left'],[R,'right']]) if(w.bad) return { msg:{ empty:'The '+name+' side is still empty. Tap its box, and then build it.', under:'The '+name+' side has a division bar with nothing useful under it. What are you dividing by?', sign:'The '+name+' side has a sign with no number after it.', join:'Two parts of the '+name+' side need a sign between them.', after:'On the '+name+' side, write the number before the x, like '+E.a+'x.', xx:'There is only one x in this equation. Look at the '+name+' side again.' }[w.bad] };
+  if(!L.a&&!R.a) return { msg:'The x has gone missing from this line. Bring it down from the line above.' };
+  const gap=(L.a-R.a)*E.x+L.b-R.b;
+  if(Math.abs(gap)>1e-9){ const lean=gap>0?'L':'R', okL=same(L,PL), okR=same(R,PR);
+    if(tidy) return { lean, msg:okR?'The line is leaning. Look at the left side of the line above, '+textOf(P.L)+', and work it out again.':okL?'The line is leaning. Look at the right side of the line above, '+textOf(P.R)+', and work it out again.':'The line is leaning. Work out each side of the line above again, one side at a time.' };
+    if(okR) return { lean, msg:'The line is leaning because only the left side changed. The equals sign says that both sides are worth the same. What must happen on the right?' };
+    if(okL) return { lean, msg:'The line is leaning because only the right side changed. The equals sign says that both sides are worth the same. What must happen on the left?' };
+    return { lean, msg:'The line is leaning because the two sides were not changed in the same way. Compare what you did on the left with what you did on the right.' }; }
+  const w=wanted(stage); if(L.key===w[0]&&R.key===w[1]) return { ok:true };
+  if(L.key===PL.key&&R.key===PR.key) return { msg:tidy?'That is the same line again. Now work out each side.':'That is the same line again. Keep it, and add what will undo the '+(stage?E.a:outer())+' on both sides.' };
+  if(tidy){ if(stage===1&&L.key==='1x') return { msg:'Your answer is right, but a step is missing. First tidy the line above, and then show the dividing.' }; return { msg:'This line is true, but it can be made tidier. Work out each side as far as it will go.' }; }
+  const next=wanted(stage+1), act=stage?'divides both sides by '+E.a:undoB()+' both sides', end=wanted(3);
+  if((L.key===next[0]&&R.key===next[1])||(L.key===end[0]&&R.key===end[1])) return { msg:'You worked it out correctly in your head. Your copybook must also show how. First write the line that '+act+'.' };
+  if(L.key===next[0]) return { msg:stage?'This is true, but the '+E.a+' beside x vanished without a reason. Show the dividing on the left side too.':'This is true, but the '+outer()+' on the left vanished without a reason. Numbers do not jump across. Show '+showB()+' on the left side too.' };
+  if(R.key===next[1]) return { msg:'This is true, but the right side was worked out too early. Show what you did to it first.' };
+  if(stage===0&&cur.L.den&&cur.R.den) return { msg:'This is true, because you divided the whole of both sides. But the '+outer()+' is still in the way, and the numbers can get harder. Undo the '+outer()+' first.' };
+  return { msg:'This line is true, because both sides are still equal. But it does not bring x closer to being alone. Look at the '+(stage?E.a+' beside the x':outer())+'.' };
+}
+const HELP=()=>[
+  ['Look at the left side. Which number is on the outside, farthest from x?','It is '+outer()+'. What would undo it?','Copy the line above. Then add '+showB()+' to the end of both sides.'],
+  ['Now tidy up. On the left, '+outer()+' and '+showB()+' undo each other. What is left?','The left side is just '+E.a+'x. Now work out the right side: '+textOf(lines[lines.length-1].R)+'.','Build '+E.a+'x on the left, and '+(E.c-E.b)+' on the right.'],
+  [E.a+'x means '+E.a+' × x. What would undo × '+E.a+'?','Dividing by '+E.a+' undoes it. Use the division bar on both sides.','Copy the line above. On each side, tap the division bar, and then tap '+E.a+'.'],
+  ['Tidy up again. On the left, '+E.a+' divided by '+E.a+' is 1. What is left?','The left side is just x. Work out '+(E.c-E.b)+' divided by '+E.a+'.','Build x on the left, and '+E.x+' on the right.'] ][stage];
+const ASK=()=>['Write the next line. Which number is farthest from x, and what will undo it?','Good. Both sides changed in the same way, so they are still equal. Now tidy up each side.','x is nearly alone. What is still attached to it, and what will undo that?','Good. Now tidy up each side one last time.'][stage];
+
+/* ═══ 3. DRAWING THE PAGE ═══ */
+const $=id=>document.getElementById(id), kind=t=>t==='x'?' x':/[+−×]/.test(t)?' op':'';
+function piece(t,i,cut){ return '<span class="pc'+kind(t)+(cut?' struck':'')+'" data-i="'+i+'">'+t+'</span>'; }
+function drawSide(s,which,live,cut){
+  const zone=(list,part)=>{ const at=live&&!over&&focus.side===which&&focus.part===part; return '<span class="zone'+(at?' at':'')+'" data-side="'+which+'" data-part="'+part+'">'+list.map((t,i)=>piece(t,i,cut&&cut(part,i))).join('')+(at?'<i class="caret"></i>':'')+'</span>'; };
+  return '<div class="side '+which+(live&&focus.side===which?' on':'')+(live&&s.num.length>6?' long':'')+'" data-box="'+which+'">'+(s.den?'<span class="frac">'+zone(s.num,'num')+'<span class="bar" data-bar="'+which+'"></span>'+zone(s.den,'den')+'</span>':zone(s.num,'num'))+'</div>'; }
+function draw(lean){
+  const p=$('page'); p.classList.toggle('done',over);
+  p.innerHTML=lines.map((l,n)=>'<div class="line">'+drawSide(l.L,'L',false,l.cut)+'<span class="eq">=</span>'+drawSide(l.R,'R',false)+'</div>').join('')
+    +(over?'<p class="proof">Check it: put '+E.x+' in place of x.<br><b>'+E.a+' × '+E.x+' '+outer()+' = '+E.c+'</b>. It is true.</p>':'<div class="line now'+(lean?' lean'+lean:'')+'" id="now">'+drawSide(cur.L,'L',true)+'<span class="eq">'+(lean?'≠':'=')+'</span>'+drawSide(cur.R,'R',true)+'</div>');
+  p.scrollTop=p.scrollHeight;
+}
+function say(t,tone){ $('say').textContent=t; $('say').className='say'+(tone?' '+tone:''); }
+
+/* ═══ 4. BUILDING: tap a piece, or drag it to a place ═══ */
+const listOf=(sd,part)=>cur[sd][part];
+function put(t,sd,part,i){
+  if(over) return;
+  if(t==='/'){ if(!cur[sd].den) cur[sd].den=[]; focus={ side:sd,part:'den' }; return draw(); }
+  const l=listOf(sd,part); if(l.length>=(part==='den'?3:9)) return say('That side is full. Remove a piece first.');
+  l.splice(i===undefined?l.length:i,0,t); focus={ side:sd,part }; draw();
+}
+function removeLast(){ const s=cur[focus.side], l=s[focus.part]; if(l.length) l.pop(); else if(focus.part==='den'){ s.den=null; focus.part='num'; } draw(); }
+function copyLine(){ const P=lines[lines.length-1], c=s=>({ num:[...s.num], den:s.den?[...s.den]:null }); cur={ L:c(P.L), R:c(P.R) }; focus={ side:'L',part:'num' }; draw(); }
+function check(){
+  const v=judge();
+  if(!v.ok){ draw(v.lean); say(v.msg,v.lean?'lean':''); return; }
+  const P=lines[lines.length-1];                                  // on the line above, cross out what cancelled
+  if(stage===1){ const n=P.L.num, x=n.indexOf('x'); let s=x; while(s>0&&!/[+−]/.test(n[s-1])) s--; if(s>0) s--; P.cut=(part,i)=>i<s||i>x; }
+  if(stage===3) P.cut=(part,i)=>part==='den'||P.L.num[i]!=='x';
+  lines.push(cur); cur={ L:side(), R:side() }; focus={ side:'L',part:'num' }; stage++; hint=0;
+  if(stage===4){ over=true; draw(); say('x = '+E.x+'. You built every line yourself, and both sides stayed equal all the way down.','good'); ending(); return; }
+  draw(); say(ASK(),'good');
+}
+function ending(){ const more=eqNo<EQS.length-1; $('keys').hidden=true; document.querySelectorAll('.acts button').forEach(b=>b.hidden=b.id!=='check'); $('check').textContent=more?'Try another one':'Start again'; $('check').style.gridColumn='1/-1'; $('check').onclick=()=>{ eqNo=more?eqNo+1:0; begin(); }; }
+function begin(){
+  E=EQS[eqNo]; lines=[{ L:side(E.a+'x'+(E.b>0?'+':M)+Math.abs(E.b)), R:side(''+E.c) }]; cur={ L:side(), R:side() }; focus={ side:'L',part:'num' }; stage=0; hint=0; over=false;
+  $('keys').hidden=false; document.querySelectorAll('.acts button').forEach(b=>b.hidden=false); $('check').textContent='Check my line'; $('check').style.gridColumn=''; $('check').onclick=check; draw(); say((eqNo?'':'Tap a piece to use it, or drag it into a box. ')+ASK());
+}
+$('keys').innerHTML=[...'1234567890x+−×/'].map(t=>'<button type="button" class="pc'+kind(t)+(t==='/'?' by op':'')+'" data-t="'+t+'"'+(t==='/'?' aria-label="Division bar" style="grid-column:span 2"':'')+'>'+(t==='/'?'<svg width="44" height="32" viewBox="0 0 44 32" aria-hidden="true"><rect x="15" y="2" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><rect x="6" y="14.5" width="32" height="3.5" rx="1.5" fill="currentColor"/><rect x="15" y="21.5" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/></svg>':t)+'</button>').join('');
+
+let drag=null;
+function spot(x,y){ const el=document.elementFromPoint(x,y), box=el&&el.closest('#now [data-box]'); if(!box) return null;                // which side, above or below the bar, and between which pieces
+  const zones=[...box.querySelectorAll('.zone')], z=zones.length>1&&y>zones[1].getBoundingClientRect().top-6?zones[1]:zones[0]; const ps=[...z.querySelectorAll('.pc:not(.gone)')].map(p=>p.getBoundingClientRect());
+  let i=ps.filter(b=>x>b.left+b.width/2).length; if(i===0&&ps.length&&x<ps[0].left-14) i=ps.length;                // dropped in the empty part of the box: it goes on the end
+  return { side:z.dataset.side, part:z.dataset.part, i, z }; }
+document.addEventListener('pointerdown',e=>{ if(over) return; const p=e.target.closest('#keys .pc, #now .pc'); if(!p) return; const z=p.closest('.zone'); drag={ x:e.clientX,y:e.clientY,p,t:p.dataset.t||p.textContent,from:z&&{ side:z.dataset.side,part:z.dataset.part,i:+p.dataset.i } }; if(p.hasPointerCapture&&p.hasPointerCapture(e.pointerId)) p.releasePointerCapture(e.pointerId); });
+document.addEventListener('pointermove',e=>{ if(!drag) return; if(!drag.g){ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8) return; drag.g=drag.p.cloneNode(true); drag.g.className='pc ghost'+kind(drag.t)+(drag.t==='/'?' op':''); drag.g.removeAttribute('style'); document.body.appendChild(drag.g); if(drag.from) drag.p.classList.add('gone'); }
+  drag.g.style.left=e.clientX+'px'; drag.g.style.top=e.clientY+'px'; document.querySelectorAll('.drop').forEach(d=>d.remove()); const s=spot(e.clientX,e.clientY); if(s){ const d=document.createElement('i'); d.className='drop'; s.z.insertBefore(d,[...s.z.querySelectorAll('.pc:not(.gone)')][s.i]||null); } });
+function lift(e){ if(!drag) return; const d=drag; drag=null; document.querySelectorAll('.drop').forEach(n=>n.remove());
+  if(!d.g){ if(e.type==='pointercancel') return; if(d.from){ listOf(d.from.side,d.from.part).splice(d.from.i,1); focus={ side:d.from.side,part:d.from.part }; draw(); } else put(d.t,focus.side,focus.part); return; }
+  d.g.remove(); const s=e.type==='pointercancel'?null:spot(e.clientX,e.clientY); if(d.from&&e.type!=='pointercancel') listOf(d.from.side,d.from.part).splice(d.from.i,1); if(s) put(d.t,s.side,s.part,s.i); else draw(); }
+document.addEventListener('pointerup',lift); document.addEventListener('pointercancel',lift);
+$('page').addEventListener('click',e=>{ if(over||e.target.closest('.pc')) return; const bar=e.target.closest('#now [data-bar]'); if(bar){ cur[bar.dataset.bar].den=null; focus={ side:bar.dataset.bar,part:'num' }; return draw(); }
+  const box=e.target.closest('#now [data-box]'); if(box){ const z=e.target.closest('.zone'); focus={ side:box.dataset.box,part:z?z.dataset.part:cur[box.dataset.box].den?'den':'num' }; draw(); } });
+$('keys').addEventListener('click',e=>{ if(e.detail===0){ const p=e.target.closest('.pc'); if(p) put(p.dataset.t,focus.side,focus.part); } });                     // keyboard users
+$('back').onclick=removeLast; $('copy').onclick=copyLine; $('help').onclick=()=>{ const h=HELP(); say(h[Math.min(hint,2)]); hint++; };
+document.addEventListener('keydown',e=>{ if(over||e.ctrlKey||e.metaKey) return; const k={ '-':M,'*':'×','X':'x' }[e.key]||e.key; if(/^[0-9x+−×/]$/.test(k)){ e.preventDefault(); put(k,focus.side,focus.part); } else if(k==='Backspace') removeLast(); else if(k==='='||k==='ArrowRight'||k==='ArrowLeft'){ focus={ side:k==='ArrowLeft'?'L':'R',part:'num' }; draw(); } else if(k==='Enter'&&!(e.target.closest&&e.target.closest('button'))) check(); });
+begin();
+</script>
+</body>
+</html>
