@@ -16,8 +16,7 @@
   h1{ font:400 20px/1.1 'Fredoka One',Nunito,sans-serif; margin:0; }
   header span{ font-size:15px; }
   /* the page of the copybook */
-  .page{ flex:1; overflow-y:auto; background:var(--paper); position:relative; padding:6px 10px 14px 34px; }
-  .page::before{ content:''; position:absolute; left:26px; top:0; bottom:0; width:2px; background:#FF9E8A; }
+  .page{ flex:1; overflow-y:auto; background:linear-gradient(#FF9E8A,#FF9E8A) var(--edge,26px) 0/2px 100% no-repeat var(--paper); padding:6px 10px 14px 34px; }
   .line{ display:grid; grid-template-columns:minmax(0,1.32fr) 26px minmax(0,1fr); align-items:center; min-height:52px; border-bottom:2px solid var(--rule); transition:transform .45s cubic-bezier(.3,1.5,.5,1); }
   .line.leanL{ transform:rotate(-3.5deg); } .line.leanR{ transform:rotate(3.5deg); }
   .side{ display:flex; align-items:center; min-height:44px; } .side.L{ justify-content:flex-end; }
@@ -34,8 +33,10 @@
   .now .frac .zone.at{ background:#FFE2C2; } .now .bar{ cursor:pointer; height:14px; }
   .caret{ width:3px; height:28px; border-radius:2px; background:var(--orange); margin:0 2px; animation:blink 1.1s steps(2) infinite; } .drop{ width:4px; height:34px; border-radius:2px; background:var(--teal); margin:0 3px; } @keyframes blink{ 50%{ opacity:.15; } }
   .gone{ opacity:.25; }
-  .done .line:last-of-type{ background:#D9F5EF; border-radius:10px; }
-  .proof{ margin:14px 0 0; font-size:18px; } .proof b{ color:var(--teal); }
+  .line.win{ background:#D9F5EF; border-radius:10px; }
+  .eq.ask{ position:relative; } .eq.ask::before{ content:'?'; position:absolute; left:0; right:0; top:-13px; font-size:15px; color:var(--op); }
+  .acts button.answer{ font-size:17px; }
+  .proof{ margin:16px 0 2px; font-size:18px; } .proof b{ color:var(--teal); }
   /* what the page says */
   .say{ border-top:3px solid var(--ink); background:#FFE9B8; padding:9px 14px; min-height:66px; display:flex; align-items:center; font-size:16.5px; } .say.good{ background:#C9F0E8; } .say.lean{ background:#FFD9C2; }
   /* the loose pieces */
@@ -49,7 +50,7 @@
   .ghost{ position:fixed; z-index:9; pointer-events:none; transform:translate(-50%,-90%) scale(1.15); background:var(--paper); border:2px solid var(--ink); border-radius:11px; min-width:42px; line-height:42px; box-shadow:0 8px 16px rgba(61,43,31,.35); }
   button:focus-visible,.keys .pc:focus-visible{ outline:3px solid var(--teal); outline-offset:2px; }
   [hidden]{ display:none!important; }
-  @media (max-width:350px){ .page{ padding-left:24px; padding-right:6px; } .page::before{ left:18px; } .now .pc{ min-width:17px; font-size:22px; } .now .pc.op{ min-width:19px; } .acts button{ padding:0 8px; font-size:14px; } .acts .check{ font-size:15px; } }
+  @media (max-width:350px){ .page{ padding-left:24px; padding-right:6px; } .page{ --edge:18px; } .now .pc{ min-width:17px; font-size:22px; } .now .pc.op{ min-width:19px; } .acts button{ padding:0 8px; font-size:14px; } .acts .check{ font-size:15px; } }
   @media (max-height:600px){ .say{ min-height:54px; padding:6px 12px; font-size:15px; } .keys .pc{ line-height:36px; } .acts button{ min-height:42px; } }
   @media (max-height:480px) and (min-width:600px){ .app{ max-width:none; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr auto; } header{ grid-column:1/-1; padding:5px 14px; } .page{ grid-row:2/4; } .say{ border-top:0; border-left:3px solid var(--ink); } .tray{ border-left:3px solid var(--ink); } }
   @media (prefers-reduced-motion:reduce){ *{ animation:none!important; transition:none!important; } }
@@ -65,12 +66,14 @@
 </div>
 <script>
 "use strict";
-/* ═══ THE EQUATIONS: a·x + b = c, and the answer ═══ */
-const EQS=[ { a:2,b:4,c:10,x:3 }, { a:3,b:-5,c:7,x:4 } ];
+/* ═══ THE EQUATIONS: a·x + b = c, and the answer ═══
+   friend = a wrong answer that the student is asked to check after their own, so that a check sometimes fails */
+const EQS=[ { a:2,b:4,c:10,x:3 }, { a:3,b:-5,c:7,x:4,friend:5 } ];
 
 /* A side of a line is a list of pieces, and perhaps a second list under a division bar:  { num:['2','x','+','4'], den:null } */
 const side=(t='',d=null)=>({ num:[...t], den:d===null?null:[...d] }), M='−';
 let eqNo=0, E, lines, cur, focus, stage, hint, over;
+let test=null;            // while checking: { v: the value being tried, step: 0 put it in, 1 multiply, 2 finish, 3 decide, 4 decided }
 
 /* ═══ 1. READING A SIDE ═══   pieces in -> how many x's and how many ones it is worth, or what is unfinished */
 function read(t){
@@ -115,23 +118,45 @@ function judge(){
   if(stage===0&&cur.L.den&&cur.R.den) return { msg:'This is true, because you divided the whole of both sides. But the '+outer()+' is still in the way, and the numbers can get harder. Undo the '+outer()+' first.' };
   return { msg:'This line is true, because both sides are still equal. But it does not bring x closer to being alone. Look at the '+(stage?E.a+' beside the x':outer())+'.' };
 }
-const HELP=()=>[
+/* The check starts again from the first equation. Only the x changes, so each reply is about the substitution. */
+function judgeCheck(){
+  const { a,b,c }=E, v=test.v, L=worth(cur.L), R=worth(cur.R), S=cur.L.num.join(''), first=a+'x '+outer(), done=a*v+b;
+  if(L.bad==='empty') return { msg:'The left side is still empty. Tap its box, and then build it.' };
+  if(cur.R.num.join('')!==''+c||cur.R.den) return { msg:'There is no x on the right side, so it stays '+c+'.' };
+  if(S.includes('x')) return { msg:'The x is still there. Take it out, and put '+v+' in its place.' };
+  if(test.step===0&&new RegExp('(^|\\D)'+a+v+'(\\D|$)').test(S)) return { msg:'This says '+a+v+', which is one number. But '+a+'x means '+a+' × x, so put × between the '+a+' and the '+v+'.' };
+  if(L.bad) return judge();
+  if(cur.L.den) return { msg:'You do not need a division bar to check. Use the first equation, '+first+'.' };
+  const k=L.key, split=key(''+a*v,''+b), times=S.includes('×');
+  if(test.step===0){ const t=[a+'×'+v,v+'×'+a], tail=(b>0?'+':M)+Math.abs(b); if(t.some(m=>S===m+tail||(b>0?S===b+'+'+m:S===tail+'+'+m))) return { ok:1 };
+    if(!times&&(k===split||k===''+done)) return { msg:'That is the right amount, but first show '+v+' going in place of x.' };
+    if(!times&&L.b===a+v+b) return { msg:a+'x means '+a+' × x, not '+a+' + x. Which sign belongs between the '+a+' and the '+v+'?' };
+    return { msg:'Go back to the first equation, '+first+'. Change only the x. Everything else stays.' }; }
+  if(!times&&k===''+done) return { ok:test.step===1?2:1 };
+  if(test.step===1){ if(!times&&k===split) return { ok:1 }; if(times&&L.b===done) return { msg:'That is the same line again. Now work out '+a+' × '+v+'.' };
+    if(L.b===a*(v+b)) return { msg:'Multiply first. Work out '+a+' × '+v+', and leave the '+outer()+' for the next line.' }; return { msg:'Not yet. Work out '+a+' × '+v+' first, and bring down the '+outer()+'.' }; }
+  return { msg:k===split?'That is the same line again. Now work out '+a*v+' '+outer()+'.':'Not yet. Work out '+a*v+' '+outer()+' again.' };
+}
+const CHECKASK=()=>['x = '+test.v+'? Write the first equation again, but put '+test.v+' in place of x.','Good. '+test.v+' has taken the place of x. Now work out the multiplying.','Now finish the left side.'][test.step];
+const CHECKHELP=()=>[['Look at the first equation. Where is the x? That is where '+test.v+' goes.',E.a+'x means '+E.a+' × x. So '+E.a+'x becomes '+E.a+' × '+test.v+'.','Build '+E.a+' × '+test.v+' '+outer()+' on the left.'],['Do the multiplying before anything else.','What is '+E.a+' × '+test.v+'? Bring down the '+outer()+'.','Build '+E.a*test.v+' '+outer()+' on the left.'],['Work out '+E.a*test.v+' '+outer()+'.','Build '+(E.a*test.v+E.b)+' on the left.','Build '+(E.a*test.v+E.b)+' on the left.']][test.step];
+const HELP=()=>test?CHECKHELP():[
   ['Look at the left side. Which number is on the outside, farthest from x?','It is '+outer()+'. What would undo it?','Copy the line above. Then add '+showB()+' to the end of both sides.'],
   ['Now tidy up. On the left, '+outer()+' and '+showB()+' undo each other. What is left?','The left side is just '+E.a+'x. Now work out the right side: '+textOf(lines[lines.length-1].R)+'.','Build '+E.a+'x on the left, and '+(E.c-E.b)+' on the right.'],
   [E.a+'x means '+E.a+' × x. What would undo × '+E.a+'?','Dividing by '+E.a+' undoes it. Use the division bar on both sides.','Copy the line above. On each side, tap the division bar, and then tap '+E.a+'.'],
   ['Tidy up again. On the left, '+E.a+' divided by '+E.a+' is 1. What is left?','The left side is just x. Work out '+(E.c-E.b)+' divided by '+E.a+'.','Build x on the left, and '+E.x+' on the right.'] ][stage];
-const ASK=()=>['Write the next line. Which number is farthest from x, and what will undo it?','Good. Both sides changed in the same way, so they are still equal. Now tidy up each side.','x is nearly alone. What is still attached to it, and what will undo that?','Good. Now tidy up each side one last time.'][stage];
+const ASK=()=>test?CHECKASK():['Write the next line. Which number is farthest from x, and what will undo it?','Good. Both sides changed in the same way, so they are still equal. Now tidy up each side.','x is nearly alone. What is still attached to it, and what will undo that?','Good. Now tidy up each side one last time.'][stage];
 
 /* ═══ 3. DRAWING THE PAGE ═══ */
 const $=id=>document.getElementById(id), kind=t=>t==='x'?' x':/[+−×]/.test(t)?' op':'';
 function piece(t,i,cut){ return '<span class="pc'+kind(t)+(cut?' struck':'')+'" data-i="'+i+'">'+t+'</span>'; }
 function drawSide(s,which,live,cut){
-  const zone=(list,part)=>{ const at=live&&!over&&focus.side===which&&focus.part===part; return '<span class="zone'+(at?' at':'')+'" data-side="'+which+'" data-part="'+part+'">'+list.map((t,i)=>piece(t,i,cut&&cut(part,i))).join('')+(at?'<i class="caret"></i>':'')+'</span>'; };
+  const zone=(list,part)=>{ const at=live&&!over&&focus.side===which&&focus.part===part; return '<span class="zone'+(at?' at':'')+'" data-side="'+which+'" data-part="'+part+'">'+list.map((t,i)=>(at&&focus.i===i?'<i class="caret"></i>':'')+piece(t,i,cut&&cut(part,i))).join('')+(at&&(focus.i===undefined||focus.i>=list.length)?'<i class="caret"></i>':'')+'</span>'; };
   return '<div class="side '+which+(live&&focus.side===which?' on':'')+(live&&s.num.length>6?' long':'')+'" data-box="'+which+'">'+(s.den?'<span class="frac">'+zone(s.num,'num')+'<span class="bar" data-bar="'+which+'"></span>'+zone(s.den,'den')+'</span>':zone(s.num,'num'))+'</div>'; }
 function draw(lean){
-  const p=$('page'); p.classList.toggle('done',over);
-  p.innerHTML=lines.map((l,n)=>'<div class="line">'+drawSide(l.L,'L',false,l.cut)+'<span class="eq">=</span>'+drawSide(l.R,'R',false)+'</div>').join('')
-    +(over?'<p class="proof">Check it: put '+E.x+' in place of x.<br><b>'+E.a+' × '+E.x+' '+outer()+' = '+E.c+'</b>. It is true.</p>':'<div class="line now'+(lean?' lean'+lean:'')+'" id="now">'+drawSide(cur.L,'L',true)+'<span class="eq">'+(lean?'≠':'=')+'</span>'+drawSide(cur.R,'R',true)+'</div>');
+  const p=$('page');
+  const asking=test&&test.step<4;                                 // until the student decides, the equals sign carries a question mark
+  p.innerHTML=lines.map(l=>l.head?'<p class="proof">'+l.head+'</p>':'<div class="line'+(l.lean?' lean'+l.lean:'')+(l.win?' win':'')+'">'+drawSide(l.L,'L',false,l.cut)+'<span class="eq'+(l.q&&asking&&l.t===test?' ask':'')+'">'+(l.lean?'≠':'=')+'</span>'+drawSide(l.R,'R',false)+'</div>').join('')
+    +(over?'':'<div class="line now'+(lean?' lean'+lean:'')+'" id="now">'+drawSide(cur.L,'L',true)+'<span class="eq'+(test?' ask':'')+'">'+(lean?'≠':'=')+'</span>'+drawSide(cur.R,'R',true)+'</div>');
   p.scrollTop=p.scrollHeight;
 }
 function say(t,tone){ $('say').textContent=t; $('say').className='say'+(tone?' '+tone:''); }
@@ -142,24 +167,38 @@ function put(t,sd,part,i){
   if(over) return;
   if(t==='/'){ if(!cur[sd].den) cur[sd].den=[]; focus={ side:sd,part:'den' }; return draw(); }
   const l=listOf(sd,part); if(l.length>=(part==='den'?3:9)) return say('That side is full. Remove a piece first.');
-  l.splice(i===undefined?l.length:i,0,t); focus={ side:sd,part }; draw();
+  const mine=i===undefined&&focus.side===sd&&focus.part===part?focus.i:undefined, k=i!==undefined?i:mine===undefined?l.length:mine;
+  l.splice(k,0,t); focus={ side:sd,part,i:mine===undefined||k+1>=l.length?undefined:k+1 }; draw();
 }
-function removeLast(){ const s=cur[focus.side], l=s[focus.part]; if(l.length) l.pop(); else if(focus.part==='den'){ s.den=null; focus.part='num'; } draw(); }
+function removeLast(){ const s=cur[focus.side], l=s[focus.part]; if(l.length){ const k=focus.i===undefined?l.length:focus.i; if(k>0){ l.splice(k-1,1); if(focus.i!==undefined) focus.i=k-1; } } else if(focus.part==='den'){ s.den=null; focus.part='num'; } draw(); }
 function copyLine(){ const P=lines[lines.length-1], c=s=>({ num:[...s.num], den:s.den?[...s.den]:null }); cur={ L:c(P.L), R:c(P.R) }; focus={ side:'L',part:'num' }; draw(); }
 function check(){
-  const v=judge();
+  const v=test?judgeCheck():judge();
   if(!v.ok){ draw(v.lean); say(v.msg,v.lean?'lean':''); return; }
+  if(test){ cur.q=true; cur.t=test; lines.push(cur); test.step=v.ok===2?3:test.step+1; hint=0; if(test.step===3) return decide(); cur={ L:side(), R:side(''+E.c) }; focus={ side:'L',part:'num' }; draw(); say(ASK(),'good'); return; }
   const P=lines[lines.length-1];                                  // on the line above, cross out what cancelled
   if(stage===1){ const n=P.L.num, x=n.indexOf('x'); let s=x; while(s>0&&!/[+−]/.test(n[s-1])) s--; if(s>0) s--; P.cut=(part,i)=>i<s||i>x; }
   if(stage===3) P.cut=(part,i)=>part==='den'||P.L.num[i]!=='x';
   lines.push(cur); cur={ L:side(), R:side() }; focus={ side:'L',part:'num' }; stage++; hint=0;
-  if(stage===4){ over=true; draw(); say('x = '+E.x+'. You built every line yourself, and both sides stayed equal all the way down.','good'); ending(); return; }
+  if(stage===4){ lines[lines.length-1].win=true; startCheck(E.x,'Now check your answer: <b>x = '+E.x+'</b>'); say('You have an answer. How can you be sure that it is right? Go back to the first equation, and put '+E.x+' in place of x.','good'); return; }
   draw(); say(ASK(),'good');
 }
-function ending(){ const more=eqNo<EQS.length-1; $('keys').hidden=true; document.querySelectorAll('.acts button').forEach(b=>b.hidden=b.id!=='check'); $('check').textContent=more?'Try another one':'Start again'; $('check').style.gridColumn='1/-1'; $('check').onclick=()=>{ eqNo=more?eqNo+1:0; begin(); }; }
+function startCheck(v,head){ over=false; test={ v,step:0 }; lines.push({ head },{ L:side(E.a+'x'+(E.b>0?'+':M)+Math.abs(E.b)), R:side(''+E.c) }); cur={ L:side(), R:side(''+E.c) }; focus={ side:'L',part:'num' }; hint=0; tools(true); draw(); }
+/* the buttons at the bottom: the building tools, or a choice of answers  [label, what it does] */
+function tools(on,...choices){ $('keys').hidden=!on; document.querySelectorAll('.acts button').forEach(b=>{ if(b.classList.contains('answer')) b.remove(); else b.hidden=!on; }); const box=document.querySelector('.acts'); box.style.gridTemplateColumns=on?'':'repeat('+choices.length+',1fr)';
+  for(const [t,fn,main] of choices){ const b=document.createElement('button'); b.type='button'; b.className='answer'+(main?' check':''); b.textContent=t; b.onclick=fn; box.appendChild(b); } }
+/* The student makes the judgement. The page only says whether they read the last line correctly. */
+function decide(){ over=true; draw(); const got=E.a*test.v+E.b, right=got===E.c, last=lines[lines.length-1];
+  say('The left side is '+got+' and the right side is '+E.c+'. So is x = '+test.v+' the right answer?');
+  const no=()=>say(right?'Look at the last line again. Is '+got+' worth the same as '+E.c+'?':'Look at the last line again. Is '+got+' worth the same as '+E.c+'? The equals sign says that they must be.','');
+  const yes=()=>{ test.step=4; if(right) last.win=true; else last.lean=got>E.c?'L':'R'; draw();
+    if(right) say(got+' = '+E.c+' is true, so x = '+test.v+' is right. You proved it yourself, and nobody had to tell you.','good'); else say(got+' is not worth the same as '+E.c+', so x = '+test.v+' is wrong. Your check caught the mistake.','good');
+    if(right&&E.friend) return tools(false,['Check a friend\'s answer',()=>{ startCheck(E.friend,'A friend says <b>x = '+E.friend+'</b>. Check it.'); say('A friend solved the same equation and got x = '+E.friend+'. Do not solve it again. Just put '+E.friend+' in place of x.'); },1]);
+    const more=eqNo<EQS.length-1; tools(false,[more?'Try another one':'Start again',()=>{ eqNo=more?eqNo+1:0; begin(); },1]); };
+  tools(false,['Yes, it is right',right?yes:no],['No, it is wrong',right?no:yes]); }
 function begin(){
-  E=EQS[eqNo]; lines=[{ L:side(E.a+'x'+(E.b>0?'+':M)+Math.abs(E.b)), R:side(''+E.c) }]; cur={ L:side(), R:side() }; focus={ side:'L',part:'num' }; stage=0; hint=0; over=false;
-  $('keys').hidden=false; document.querySelectorAll('.acts button').forEach(b=>b.hidden=false); $('check').textContent='Check my line'; $('check').style.gridColumn=''; $('check').onclick=check; draw(); say((eqNo?'':'Tap a piece to use it, or drag it into a box. ')+ASK());
+  E=EQS[eqNo]; lines=[{ L:side(E.a+'x'+(E.b>0?'+':M)+Math.abs(E.b)), R:side(''+E.c) }]; cur={ L:side(), R:side() }; focus={ side:'L',part:'num' }; stage=0; hint=0; over=false; test=null;
+  tools(true); draw(); say((eqNo?'':'Tap a piece to use it, or drag it into a box. ')+ASK());
 }
 $('keys').innerHTML=[...'1234567890x+−×/'].map(t=>'<button type="button" class="pc'+kind(t)+(t==='/'?' by op':'')+'" data-t="'+t+'"'+(t==='/'?' aria-label="Division bar" style="grid-column:span 2"':'')+'>'+(t==='/'?'<svg width="44" height="32" viewBox="0 0 44 32" aria-hidden="true"><rect x="15" y="2" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><rect x="6" y="14.5" width="32" height="3.5" rx="1.5" fill="currentColor"/><rect x="15" y="21.5" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/></svg>':t)+'</button>').join('');
 
@@ -172,13 +211,13 @@ document.addEventListener('pointerdown',e=>{ if(over) return; const p=e.target.c
 document.addEventListener('pointermove',e=>{ if(!drag) return; if(!drag.g){ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8) return; drag.g=drag.p.cloneNode(true); drag.g.className='pc ghost'+kind(drag.t)+(drag.t==='/'?' op':''); drag.g.removeAttribute('style'); document.body.appendChild(drag.g); if(drag.from) drag.p.classList.add('gone'); }
   drag.g.style.left=e.clientX+'px'; drag.g.style.top=e.clientY+'px'; document.querySelectorAll('.drop').forEach(d=>d.remove()); const s=spot(e.clientX,e.clientY); if(s){ const d=document.createElement('i'); d.className='drop'; s.z.insertBefore(d,[...s.z.querySelectorAll('.pc:not(.gone)')][s.i]||null); } });
 function lift(e){ if(!drag) return; const d=drag; drag=null; document.querySelectorAll('.drop').forEach(n=>n.remove());
-  if(!d.g){ if(e.type==='pointercancel') return; if(d.from){ listOf(d.from.side,d.from.part).splice(d.from.i,1); focus={ side:d.from.side,part:d.from.part }; draw(); } else put(d.t,focus.side,focus.part); return; }
+  if(!d.g){ if(e.type==='pointercancel') return; if(d.from){ listOf(d.from.side,d.from.part).splice(d.from.i,1); focus={ side:d.from.side,part:d.from.part,i:d.from.i }; draw(); } else put(d.t,focus.side,focus.part); return; }
   d.g.remove(); const s=e.type==='pointercancel'?null:spot(e.clientX,e.clientY); if(d.from&&e.type!=='pointercancel') listOf(d.from.side,d.from.part).splice(d.from.i,1); if(s) put(d.t,s.side,s.part,s.i); else draw(); }
 document.addEventListener('pointerup',lift); document.addEventListener('pointercancel',lift);
 $('page').addEventListener('click',e=>{ if(over||e.target.closest('.pc')) return; const bar=e.target.closest('#now [data-bar]'); if(bar){ cur[bar.dataset.bar].den=null; focus={ side:bar.dataset.bar,part:'num' }; return draw(); }
   const box=e.target.closest('#now [data-box]'); if(box){ const z=e.target.closest('.zone'); focus={ side:box.dataset.box,part:z?z.dataset.part:cur[box.dataset.box].den?'den':'num' }; draw(); } });
 $('keys').addEventListener('click',e=>{ if(e.detail===0){ const p=e.target.closest('.pc'); if(p) put(p.dataset.t,focus.side,focus.part); } });                     // keyboard users
-$('back').onclick=removeLast; $('copy').onclick=copyLine; $('help').onclick=()=>{ const h=HELP(); say(h[Math.min(hint,2)]); hint++; };
+$('check').onclick=check; $('back').onclick=removeLast; $('copy').onclick=copyLine; $('help').onclick=()=>{ const h=HELP(); say(h[Math.min(hint,2)]); hint++; };
 document.addEventListener('keydown',e=>{ if(over||e.ctrlKey||e.metaKey) return; const k={ '-':M,'*':'×','X':'x' }[e.key]||e.key; if(/^[0-9x+−×/]$/.test(k)){ e.preventDefault(); put(k,focus.side,focus.part); } else if(k==='Backspace') removeLast(); else if(k==='='||k==='ArrowRight'||k==='ArrowLeft'){ focus={ side:k==='ArrowLeft'?'L':'R',part:'num' }; draw(); } else if(k==='Enter'&&!(e.target.closest&&e.target.closest('button'))) check(); });
 begin();
 </script>
