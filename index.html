@@ -154,6 +154,15 @@
     transition:opacity .35s ease, transform .35s ease; }
   .aq-gate-panel.show{ opacity:1; pointer-events:auto;
     transform:translate(-50%,-50%) translateY(0); }
+  .aq-menu-cloud{ margin:-6px 0 12px; text-align:center; font-size:14px; font-weight:700; color:var(--aq-muted); } .aq-menu-cloud:empty{ display:none; }
+  /* the sign-in card: class, name, "Is this you?" */
+  .aq-gate-panel h2{ font-family:'Fredoka One',cursive; font-weight:400; font-size:22px; line-height:1.2; margin:0; text-align:center; color:var(--aq-ink); }
+  .aq-gate-panel p{ margin:0; font-size:16px; line-height:1.4; font-weight:700; text-align:center; }
+  .aq-gate-panel small{ font-size:14px; line-height:1.35; font-weight:700; color:var(--aq-muted); text-align:center; }
+  .aq-gate-panel .aq-bad{ color:#A93226; font-weight:800; } .aq-gate-panel [hidden]{ display:none; }
+  .aq-gate-panel button.aq-kl{ background:var(--aq-card,#fff); } .aq-gate-panel button.aq-kl span{ display:block; font-size:14px; font-weight:700; color:var(--aq-muted); }
+  .aq-gate-panel button.aq-link{ border:0; background:none; box-shadow:none; padding:10px; font-size:15px; text-decoration:underline; text-underline-offset:3px; color:var(--aq-ink); }
+  .aq-gate-panel button:disabled{ opacity:.55; cursor:default; }
   .aq-recname{ text-align:center; font-weight:800; margin:-8px 0 16px; }
   .aq-tiles{ display:grid; grid-template-columns:1fr; gap:12px; }
   @media(min-width:460px){ .aq-tiles{ grid-template-columns:1fr 1fr; } }
@@ -278,6 +287,8 @@
 <div id="aq-menu-scrim"></div>
 <div id="aq-menu-panel" role="dialog" aria-label="Menu" aria-hidden="true">
   <p id="aq-menu-name" class="aq-menu-name"></p>
+  <p id="aq-menu-cloud" class="aq-menu-cloud"></p>
+  <button id="aq-signin-btn" type="button" hidden>✋ Sign in with your class</button>
   <button id="aq-record-btn" type="button">📋 Flight Record</button>
   <button id="aq-nodestyle-btn" type="button"></button>
   <button id="aq-startover-btn" class="aq-menu-danger" type="button">↺ New student (clear &amp; start over)</button>
@@ -2833,6 +2844,7 @@ const AQ = (function(){
         all.push(Object.assign({ act: currentNum, t: Date.now(), student: flight.student(), klass: flight.klass() }, rec));
         localStorage.setItem(KEY, JSON.stringify(all));
       }catch(e){}
+      if(window.AQCloud) AQCloud.touch(rec.family === 'act-complete');    // a finished level is sent at once
     },
     /* Practice taps: wrong choices, kept in their OWN notebook so they inform the
        teacher but never touch the student's "Correct %", stars or progress. */
@@ -2843,6 +2855,7 @@ const AQ = (function(){
         all.push(Object.assign({ act: currentNum, t: Date.now(), student: flight.student(), klass: flight.klass() }, rec));
         localStorage.setItem(AKEY, JSON.stringify(all.slice(-MAX_ATTEMPTS)));   // keep the newest; never fill the phone
       }catch(e){}
+      if(window.AQCloud) AQCloud.touch();
     },
     reset(){ try{ localStorage.removeItem(KEY); localStorage.removeItem(AKEY); }catch(e){} },
     student(){ try{ return localStorage.getItem(SKEY) || nameInMemory; }catch(e){ return nameInMemory; } },
@@ -2963,6 +2976,9 @@ const AQ = (function(){
   function openMenu(){
     if(!menuPanel) return;
     updatePlayerChip();
+    const cl = document.getElementById('aq-menu-cloud'), si = document.getElementById('aq-signin-btn');
+    cl.textContent = window.AQCloud ? AQCloud.status() : '';
+    si.hidden = !flight.student() || !window.AQCloud || AQCloud.signed();
     menuPanel.classList.add('aq-open'); menuScrim.classList.add('aq-open');
     menuPanel.setAttribute('aria-hidden','false');
   }
@@ -2989,8 +3005,10 @@ const AQ = (function(){
     else requestAnimationFrame(() => _aq_mapIntro());              // Map intro Steps 2–5: first-visit cinematic crawl
   }
 
-  function doReset(){
+  async function doReset(){
     if(confirm('Start a new student? This clears the name and all saved progress on this device.')){
+      if(window.AQCloud){ toast('One moment…'); await AQCloud.leave(); }                // send what is waiting before clearing
+      try{ localStorage.removeItem('algebraQuest.guest'); }catch(e){}
       flight.reset(); flight.clearStudent(); flight.clearKlass();
       try{ localStorage.removeItem('algebraQuest.arrivedAt'); }catch(e){}
       try{ localStorage.removeItem('algebraQuest.starsSeen'); }catch(e){}
@@ -3017,45 +3035,145 @@ const AQ = (function(){
     if(nudge) nudge.style.display = 'none';
   }
 
+  /* ---- Signing in (the Star Forge way) ----
+     Pick a class, type first name and surname once. The page keeps only "Jaden B." and Firebase checks it against the class
+     list. The list is never in this file. The phone remembers the student after that. */
+  const CLASSES = [ { id:'1A', name:'1 Arcturus' }, { id:'1B', name:'1 Betelgeuse' }, { id:'1C', name:'1 Capella' } ];     // change these each September, together with the Firebase rules
+  CLASSES.push({ id:'Testers', name:'I am testing the game', note:'for testers' });      // delete this line when testing is over
+  // The same clean-up as Star Forge, so the same class lists work: "maia jagdharry" and "MAIA J" both become "Maia J."
+  // letters = how much of the surname to keep: 2 only when two students would have the same name.
+  function tidyName(raw, letters){
+    const w = String(raw).replace(/[^A-Za-z .'\-]/g,'').replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
+    if(!w.length) return '';
+    const fix = x => { if(x.includes("'") || (x.length > 1 && x === x.toUpperCase())) x = x.toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1).replace(/'([a-z])/g, (m, c) => "'" + c.toUpperCase()); };
+    const first = fix(w[0]); if(w.length < 2) return first.slice(0, 24);
+    const last = w[w.length - 1].replace(/^[^A-Za-z]+/,'').replace(/[^A-Za-z]/g,'').toLowerCase().slice(0, letters || 1);
+    return last ? (first + ' ' + last.charAt(0).toUpperCase() + last.slice(1) + '.').slice(0, 24) : first;
+  }
+  const isTidy = n => /^\S.* [A-Z][a-z]?\.$/.test(n);
+  const isGuest = () => { try{ return localStorage.getItem('algebraQuest.guest') === '1'; }catch(e){ return false; } };
+  const escHtml = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
   function armGate(){
-    const gate  = stage.querySelector('#aq-gate');
-    const panel = stage.querySelector('#aq-gate-panel');
-    const nudge = stage.querySelector('#aq-gate-nudge');
-    const scrim = stage.querySelector('#aq-gate-scrim'); // Map intro Step 1
+    const gate = stage.querySelector('#aq-gate'), nudge = stage.querySelector('#aq-gate-nudge');
     if(!gate) return;
     let opened = false;
     const open = () => {
       if(opened) return; opened = true;
       gate.classList.add('aq-gate-open');
       if(nudge){ nudge.style.transition = 'opacity .3s'; nudge.style.opacity = '0'; }
-      setTimeout(() => {
-        document.body.classList.add('aq-modal-open'); // freeze page scroll behind the overlay
-        if(scrim) scrim.classList.add('show'); // Map intro Step 1: dim the map behind the overlay
-        if(panel){ panel.classList.add('show'); const i = panel.querySelector('#aq-name'); if(i) try{ i.focus({preventScroll:true}); }catch(e){} }
-      }, 450);
+      setTimeout(showSignIn, 450);
     };
     gate.addEventListener('click', open);
     gate.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); open(); } });
-    const go  = panel && panel.querySelector('#aq-name-go');
-    const inp = panel && panel.querySelector('#aq-name');
-    const cls = panel && panel.querySelector('#aq-class');
-    const submit = () => {
-      const v = (inp && inp.value || '').trim();
-      if(!v){ if(inp) inp.focus(); return; }
-      // "Form 1B", "1 b" and "1B" are the same class, so they are saved the same way
-      const k = (cls && cls.value || '').toUpperCase().replace(/\bFORM\b/g,'').replace(/(\d)\s+/g,'$1').replace(/\s+/g,' ').trim();
-      const ask = panel.querySelector('#aq-class-ask');
-      if(ask) ask.style.display = k ? 'none' : 'block';
-      if(ask) ask.hidden = !!k;
-      if(!k){ if(cls) cls.focus(); return; }
-      flight.setStudent(v);
-      flight.setKlass(k);
+  }
+
+  function showSignIn(){
+    const panel = stage.querySelector('#aq-gate-panel'), scrim = stage.querySelector('#aq-gate-scrim');
+    if(!panel) return;
+    document.body.classList.add('aq-modal-open');                 // freeze page scroll behind the card
+    if(scrim) scrim.classList.add('show');
+    panel.classList.add('show');
+    const $ = id => panel.querySelector('#' + id), returning = !!flight.student();
+    const focus = el => { if(el) try{ el.focus({ preventScroll:true }); }catch(e){} };
+    const start = (name, klass, guest) => {
+      flight.setStudent(name); flight.setKlass(klass);
+      try{ guest ? localStorage.setItem('algebraQuest.guest','1') : localStorage.removeItem('algebraQuest.guest'); }catch(e){}
       goMap();
     };
-    if(go) go.addEventListener('click', submit);
-    if(inp) inp.addEventListener('keydown', e => { if(e.key==='Enter') submit(); });
-    if(cls) cls.addEventListener('keydown', e => { if(e.key==='Enter') submit(); });
+
+    function pickClass(){
+      panel.innerHTML = '<h2>Which class are you in?</h2>'
+        + CLASSES.map((c, i) => '<button class="aq-kl" data-i="' + i + '">' + c.name + '<span>' + (c.note || 'Form ' + c.id) + '</span></button>').join('')
+        + '<button class="aq-link" id="aq-guest">I am not in these classes</button>'
+        + (returning ? '<button class="aq-link" id="aq-later">Not now</button>' : '');
+      panel.querySelectorAll('.aq-kl').forEach(b => b.onclick = () => typeName(CLASSES[b.dataset.i], ''));
+      $('aq-guest').onclick = guest;
+      if(returning) $('aq-later').onclick = goMap;
+      focus(panel.querySelector('.aq-kl'));
+    }
+
+    function typeName(c, typed){
+      const hint = c.note ? 'First name and surname.' : 'Type it the way it is on the class register.';
+      panel.innerHTML = '<h2>What is your name?</h2>'
+        + '<input id="aq-name" type="text" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="First name and surname" aria-label="First name and surname">'
+        + '<p id="aq-as" aria-live="polite">' + hint + '</p>'
+        + '<p id="aq-msg" class="aq-bad" role="alert" hidden></p>'
+        + '<button id="aq-name-go" disabled>Begin the climb →</button>'
+        + '<button class="aq-link" id="aq-anyway" hidden>Play now and sign in later</button>'
+        + '<small>Mr. Legall will see your stars and the mistakes you make, so that he can help you. Only your first name and the start of your surname are saved.</small>'
+        + '<button class="aq-link" id="aq-back">← Change class</button>';
+      const inp = $('aq-name'), go = $('aq-name-go'), msg = $('aq-msg');
+      const say = t => { msg.textContent = t; msg.hidden = !t; };
+      const look = () => { const n = tidyName(inp.value); go.disabled = !isTidy(n); $('aq-anyway').hidden = true; say('');
+        $('aq-as').innerHTML = isTidy(n) ? 'You will appear as <b>' + escHtml(n) + '</b>' : n ? 'Now add your surname.' : hint; };
+      const send = async letters => {
+        const name = tidyName(inp.value, letters); if(!isTidy(name) || go.disabled) return;
+        if(!window.AQCloud) return start(name, c.id);
+        go.disabled = true; go.textContent = 'Checking…';
+        const a = await AQCloud.join(c.id, name);
+        if(!panel.isConnected) return;
+        go.disabled = false; go.textContent = 'Begin the climb →';
+        if(a.r === 'ok') return start(name, c.id);
+        if(a.r === 'offline'){ toast('No internet right now. You can play, and your progress will be sent later.'); return start(name, c.id); }
+        if(a.r === 'taken') return isThisYou(c, inp.value, name, a.root, letters);
+        say(letters === 2 ? 'Another student is already playing as ' + tidyName(inp.value) + '. Tell Mr. Legall, and he will add you as ' + name
+          : name + ' is not on the list for ' + c.name + '. Check your class, and spell your name the way it is on the register. If both are right, tell Mr. Legall.');
+        $('aq-anyway').hidden = false; $('aq-anyway').onclick = () => start(name, c.id);
+      };
+      inp.value = typed; look();
+      inp.oninput = look; go.onclick = () => send(1); inp.onkeydown = e => { if(e.key === 'Enter') send(1); };
+      $('aq-back').onclick = pickClass; focus(inp);
+      return send;
+    }
+
+    function isThisYou(c, typed, name, root, letters){
+      panel.innerHTML = '<h2>Is this you?</h2><p><b>' + escHtml(name) + '</b> in ' + (c.note ? 'the testers\' group' : c.name) + ' is already playing on another phone or browser.</p>'
+        + '<button id="aq-yes">Yes, this is me</button><button class="aq-kl" id="aq-no">No, that is somebody else</button><p id="aq-msg" class="aq-bad" role="alert" hidden></p>'
+        + '<small>If you say yes, the levels you finished there will open here too.</small>';
+      $('aq-yes').onclick = async () => {
+        const y = $('aq-yes'), n = $('aq-no'); y.disabled = n.disabled = true; y.textContent = 'Checking…';
+        const a = await AQCloud.link(c.id, name, root);
+        if(!panel.isConnected) return;
+        if(a.r === 'ok') return start(name, c.id);
+        y.disabled = n.disabled = false; y.textContent = 'Yes, this is me';
+        $('aq-msg').hidden = false; $('aq-msg').textContent = 'That did not work. Check your internet and try again.';
+      };
+      $('aq-no').onclick = () => { const send = typeName(c, typed); if(letters !== 2) send(2); else goMap(); };
+      focus($('aq-yes'));
+    }
+
+    // Anyone else can still play. Nothing is sent online.
+    function guest(){
+      panel.innerHTML = '<label for="aq-name">What is your name?</label><input id="aq-name" type="text" maxlength="24" autocomplete="off" placeholder="Type your name">'
+        + '<label for="aq-class">Class</label><input id="aq-class" type="text" maxlength="16" autocomplete="off" placeholder="e.g. 2B">'
+        + '<p id="aq-msg" class="aq-bad" role="alert" hidden>Type your name and your class, like 2B.</p>'
+        + '<button id="aq-name-go">Begin the climb →</button><small>Your progress stays on this phone.</small><button class="aq-link" id="aq-back">← Back</button>';
+      const go = () => {
+        const v = $('aq-name').value.trim();
+        // "Form 1B", "1 b" and "1B" are the same class, so they are saved the same way
+        const k = $('aq-class').value.toUpperCase().replace(/\bFORM\b/g,'').replace(/(\d)\s+/g,'$1').replace(/\s+/g,' ').trim();
+        $('aq-msg').hidden = !!(v && k);
+        if(!v) return focus($('aq-name')); if(!k) return focus($('aq-class'));
+        start(v, k, true);
+      };
+      $('aq-name-go').onclick = go; $('aq-back').onclick = pickClass;
+      $('aq-name').onkeydown = $('aq-class').onkeydown = e => { if(e.key === 'Enter') go(); };
+      $('aq-name').value = flight.student(); $('aq-class').value = flight.klass(); focus($('aq-name'));
+    }
+    pickClass();
   }
+
+  /* Called once Firebase is ready, for a student who was already playing before sign-in existed, or who first played without internet. */
+  async function askToSignIn(){
+    if(!flight.student() || isGuest()) return;
+    const name = flight.student(), klass = flight.klass();
+    if(isTidy(name) && CLASSES.some(c => c.id === klass) && (await AQCloud.join(klass, name)).r === 'ok') return;       // no need to ask: it worked quietly
+    if(!currentId && stage.querySelector('#aq-gate-panel') && !document.body.classList.contains('aq-modal-open')) showSignIn();
+  }
+  /* Levels brought over from another phone: the map should show them as already seen, with no walk or run owed. */
+  function settleMap(){ setArrivedAt(flight.progress()); try{ localStorage.setItem(STARS_SEEN_KEY, String(_aq_starTotal())); }catch(e){} }
+
 
   /* ---- Map render (v5 trail art, driven by the progress brain) ---- */
   const SVGNS = 'http://www.w3.org/2000/svg', NODE_R = 36;
@@ -3708,6 +3826,7 @@ const AQ = (function(){
   }
   refreshNodeStyleBtn();
   if(nodestyleBtn) nodestyleBtn.addEventListener('click', () => { toggleNodeStyle(); refreshNodeStyleBtn(); });
+  document.getElementById('aq-signin-btn').addEventListener('click', () => { closeMenu(); goMap(); showSignIn(); });
   if(startoverBtn) startoverBtn.addEventListener('click', () => { closeMenu(); doReset(); });
 
   /* ---- Teacher unlock (bottom-left lock button) ---- */
@@ -3789,7 +3908,7 @@ const AQ = (function(){
 
   function boot(){ goMap(); }
 
-  return { register, flight, goTo, goMap, goRecord, boot, teacher: teacherToggle,
+  return { askToSignIn, settleMap, register, flight, goTo, goMap, goRecord, boot, teacher: teacherToggle,
            dev: DEV_MODE, starsFor: _aq_starsFor };   // read-only view of the one scoring brain, so acts (Balance Rush gate) never duplicate the formula
 })();
 window.AQ = AQ;   // expose for teacher console / debugging
@@ -3950,14 +4069,7 @@ window.aqScrollPastPicker = aqScrollPastPicker;
   </div>
   <div id="aq-gate-nudge" class="aq-gate-nudge">tap the gate to begin ↑</div>
   <div id="aq-gate-scrim"></div><!-- Map intro Step 1: dim backdrop behind the name overlay -->
-  <div id="aq-gate-panel" class="aq-namebox aq-gate-panel">
-    <label for="aq-name">What's your name?</label>
-    <input id="aq-name" type="text" maxlength="24" autocomplete="off" placeholder="Type your name">
-    <label for="aq-class">Class</label>
-    <input id="aq-class" type="text" maxlength="16" autocomplete="off" placeholder="e.g. 1B" aria-describedby="aq-class-ask">
-    <small id="aq-class-ask" role="alert" hidden style="display:none;color:#A93226;font-weight:800;margin:-4px 0 8px">Type your class too, like 1B.</small>
-    <button id="aq-name-go">Begin the climb →</button>
-  </div>`;
+  <div id="aq-gate-panel" class="aq-namebox aq-gate-panel" role="dialog" aria-modal="true" aria-label="Sign in"></div><!-- filled by showSignIn -->`;
   document.body.appendChild(t);
 })();
 
@@ -10225,6 +10337,136 @@ try{ __aqCtx.registerStop(clearTimers); }catch(e){}
 }});
 
 AQ.boot();
+</script>
+
+<!-- ════════════ FIREBASE: THE SHARED MARK BOOK ════════════
+     The game works fully without this part. Every phone keeps its own record first. When there is internet, this part
+     sends ONE short summary (best result per level, and which mistakes were made) to Mr. Legall's dashboard.
+     1. signs the phone in with a private ID (no password)   2. checks the name against the class list, which only Firebase holds
+     3. sends the summary, and sends it again later if there was no internet.
+     Who may read what is decided by the Firebase rules, not by this page. -->
+<script type="module">
+const CONFIG = {                            // safe to be public: the rules protect the data
+  apiKey: 'AIzaSyBlkG2-trRSUiM4iMcHq4pbn3CDVoGkx_8', authDomain: 'algebra-quest-35381.firebaseapp.com', projectId: 'algebra-quest-35381',
+  storageBucket: 'algebra-quest-35381.firebasestorage.app', messagingSenderId: '464073928420', appId: '1:464073928420:web:0c98c5d6e959a1e4a106f1' };
+const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/', WAIT = 30000;      // after an answer, wait half a minute, so many answers go in one parcel
+const K = { signed:'algebraQuest.signed', unsent:'algebraQuest.unsent' };
+const get = k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } };
+const put = (k, v) => { try{ v ? localStorage.setItem(k, v) : localStorage.removeItem(k); }catch(e){} };
+const flight = window.AQ.flight, within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no({ code:'unavailable' }), ms))]);
+const refused = e => /permission-denied/.test(String(e && e.code));
+let A, F, auth, db, user = null, timer = 0, rev = 0, starting = null, sending = null;
+
+/* One wrong choice from the game -> which misunderstanding it shows. */
+function classify(a){
+  if(a.family==='undo-identify') return 'naming';
+  if(a.family==='balance-notice') return 'tipping';
+  if(a.family==='balance-match') return 'sides';          // a different change on the other side, whichever side that was
+  if(a.reason==='wrong-order') return 'order';
+  if(a.family==='castle'){ const e=String(a.error||''); if(e.startsWith('flagged-')) return 'inspect';
+    return { 'one-side':'sides','wrong-operation':'repeat','wrong-number':'number','bad-simplify':'tidy','wrong-order':'order' }[e]||'other'; }
+  const read=t=>{ const m=String(t||'').replace(/-/g,'−').match(/([+−×÷])\s*(\d+)/); return m&&{ op:m[1], n:m[2] }; }, got=read(a.chosen), want=read(a.expected);
+  if(!got||!want) return 'other';
+  if(a.side==='right') return 'sides';
+  if(got.op===want.op) return 'number';
+  const pair={ '+':'−','−':'+','×':'÷','÷':'×' };
+  return pair[want.op]===got.op&&got.n===want.n?'repeat':'other';
+}
+/* A student's raw records -> one short summary. The same two functions are in teacher-dashboard.html: change both together. */
+function summarise(name,klass,records,attempts){
+  const s={ name,klass,stars:[0,0,0,0,0,0],wrong:[0,0,0,0,0,0],mistakes:{},eg:{},last:0 };
+  for(const r of records){ s.last=Math.max(s.last,r.t||0); if(r.family==='act-complete'&&r.act>=1&&r.act<=6){ const v=r.score||0; s.stars[r.act-1]=Math.max(s.stars[r.act-1],v>=.99?3:v>=.7?2:1); } }
+  for(const a of attempts){ s.last=Math.max(s.last,a.t||0); if(!(a.act>=1&&a.act<=6)) continue; s.wrong[a.act-1]++; const k=classify(a), m=s.mistakes[k]=s.mistakes[k]||{ n:0, acts:{} }; m.n++; m.acts[a.act]=(m.acts[a.act]||0)+1; if(a.chosen&&a.expected) s.eg[k]='chose '+a.chosen+' when '+a.expected+' was needed'+', on level '+a.act; }
+  s.done=0; while(s.done<6&&s.stars[s.done]) s.done++;                 // levels finished in order, the same rule as the map
+  return s;
+}
+
+const bests = () => { const b = [-1,-1,-1,-1,-1,-1]; for(const r of flight.all()) if(r.family === 'act-complete' && r.act >= 1 && r.act <= 6) b[r.act - 1] = Math.max(b[r.act - 1], r.score || 0); return b; };   // -1 = not finished yet
+const keyOf = (klass, name) => klass + '|' + name;
+const D = (box, id) => F.doc(db, box, id);
+
+const cloud = window.AQCloud = {
+  signed: () => !!get(K.signed),
+  status(){ return !cloud.signed() ? '' : get(K.unsent) ? 'Waiting for internet to send your progress.' : 'Your progress has reached Mr. Legall.'; },
+  touch(now){ rev++; if(!cloud.signed()) return; put(K.unsent, '1'); clearTimeout(timer); timer = setTimeout(send, now ? 1500 : WAIT); },
+  /* sign a name in. Gives back: ok · taken (that name is already on another phone) · unknown (not on the class list) · offline */
+  async join(klass, name){
+    if(!(await online())) return { r:'offline' };
+    try{
+      const snap = await within(F.getDoc(D('names', keyOf(klass, name))), 9000);
+      if(snap.exists() && snap.data().uid !== user.uid) return { r:'taken', root:snap.data().uid };
+      if(!snap.exists()) await save(klass, name, '');
+      return finish('');
+    }catch(e){ return { r: refused(e) ? 'unknown' : 'offline' }; }
+  },
+  /* "Yes, this is me" on a second phone: link it, and bring the finished levels here */
+  async link(klass, name, root){
+    if(!(await online())) return { r:'offline' };
+    try{ await save(klass, name, root); return finish(root); }catch(e){ return { r: refused(e) ? 'unknown' : 'offline' }; }
+  },
+  /* before "New student": send what is waiting, then give the next student a fresh private ID */
+  async leave(){
+    clearTimeout(timer);
+    try{ if(cloud.signed()) await within(send(), 4000); }catch(e){}
+    put(K.signed, ''); put(K.unsent, '');
+    try{ if(auth) await auth.signOut(); }catch(e){}
+    user = null; starting = null; online();
+  },
+};
+async function save(klass, name, root){
+  const b = F.writeBatch(db);
+  b.set(D('students', user.uid), { name, klass, best:bests(), groupId:root, updated:F.serverTimestamp() });
+  if(!root) b.set(D('names', keyOf(klass, name)), { uid:user.uid });
+  await within(b.commit(), 9000);
+}
+async function finish(root){
+  put(K.signed, user.uid);
+  if(root) await fetchBest(root);
+  cloud.touch(true);
+  return { r:'ok' };
+}
+/* levels finished on the student's first phone count here too. Nothing already earned here is lost. */
+async function fetchBest(root){
+  try{
+    const s = await within(F.getDoc(D('students', root)), 9000); if(!s.exists()) return;
+    const here = bests();
+    (s.data().best || []).forEach((v, i) => { if(typeof v === 'number' && v >= 0 && v > here[i]) flight.record({ family:'act-complete', act:i + 1, score:Math.min(1, v), restored:true }); });
+    if(window.AQ.settleMap) window.AQ.settleMap();
+  }catch(e){}
+}
+function send(){ if(!sending) sending = sendNow().finally(() => { sending = null; }); return sending; }
+async function sendNow(){
+  clearTimeout(timer);
+  if(!cloud.signed() || !(await online())) return;
+  if(get(K.signed) !== user.uid){ put(K.signed, ''); return; }                   // this browser was given a new private ID: ask for the name again
+  const at = rev, s = summarise('', '', flight.all(), flight.attempts()), b = F.writeBatch(db);
+  b.update(D('students', user.uid), { best:bests(), updated:F.serverTimestamp() });
+  b.set(D('reports', user.uid), { wrong:s.wrong, mistakes:s.mistakes, eg:s.eg, last:s.last, updated:F.serverTimestamp() });
+  try{ await within(b.commit(), 12000); if(at === rev) put(K.unsent, ''); }
+  catch(e){                                                                       // Mr. Legall removed this record: ask for the name again next time. The progress stays on the phone.
+    if(String(e && e.code).includes('unavailable')) return;
+    try{ const me = await within(F.getDoc(D('students', user.uid)), 9000); if(!me.exists()) put(K.signed, ''); }catch(x){}
+  }
+}
+/* load Firebase and get a private ID. Safe to call again when the internet comes back. */
+function online(){
+  if(user) return Promise.resolve(true);
+  if(!starting) starting = (async () => {
+    try{
+      if(!auth){
+        const [a, au, fs] = await within(Promise.all(['app','auth','firestore-lite'].map(m => import(SDK + 'firebase-' + m + '.js'))), 15000);
+        A = au; F = fs; const app = a.initializeApp(CONFIG, 'game'); auth = A.getAuth(app); db = F.getFirestore(app);
+      }
+      await auth.authStateReady();
+      user = auth.currentUser || (await within(A.signInAnonymously(auth), 12000)).user;
+      return true;
+    }catch(e){ console.warn('Playing without Firebase for now:', e && e.code || e); return false; }
+  })().then(ok => { if(!ok) starting = null; return ok; });
+  return starting;
+}
+addEventListener('online', () => { if(get(K.unsent)) send(); });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && get(K.unsent)) send(); });
+online().then(ok => { if(!ok) return; if(cloud.signed()) send(); else if(window.AQ.askToSignIn) window.AQ.askToSignIn(); });
 </script>
 </body>
 </html>
