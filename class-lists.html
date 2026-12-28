@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="robots" content="noindex"><title>Class list maker</title>
+<meta name="robots" content="noindex"><title>Class list maker</title><!-- v2 -->
 <style>
  body{ margin:0; background:#FFF7EC; color:#3D2B1F; font:600 17px/1.5 Nunito,system-ui,sans-serif; } main{ max-width:720px; margin:0 auto; padding:24px 18px 60px; }
  h1{ font-size:28px; line-height:1.2; margin:0 0 6px; } h2{ font-size:20px; margin:30px 0 4px; } p{ margin:4px 0 12px; }
@@ -9,18 +9,21 @@
  label{ font-weight:800; display:block; margin-top:12px; } button{ font:800 17px system-ui,sans-serif; color:inherit; background:#F4B942; border:2px solid #3D2B1F; border-radius:12px; padding:12px 20px; min-height:48px; cursor:pointer; }
  .count{ background:#FFE9B8; border-radius:12px; padding:12px 16px; white-space:pre-line; } .bad{ color:#A93226; font-weight:800; } details{ margin-top:14px; } summary{ cursor:pointer; font-weight:800; }
  textarea:focus-visible,button:focus-visible,summary:focus-visible{ outline:3px solid #FF7A1A; outline-offset:2px; }
+ .row{ display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; justify-content:space-between; font-weight:600; background:#FFFDF6; border:2px solid #DCCDB0; border-radius:12px; padding:10px 14px; } select{ font:800 16px system-ui,sans-serif; min-height:44px; border:2px solid #3D2B1F; border-radius:10px; background:#fff; color:inherit; } [hidden]{ display:none!important; }
 </style></head><body><main>
 <h1>Class list maker</h1>
 <p>This fills your class lists into the Algebra Quest rules. It works only inside this browser. The page is blocked from sending anything, and nothing is saved when you close it.</p>
 <h2>1. Paste your Star Forge rules</h2>
 <p>In Firebase, open the <b>Star Forge</b> project, then Firestore Database, then Rules. Click in the rules, press Ctrl+A and Ctrl+C, then paste here.</p>
 <textarea id="old" rows="6" spellcheck="false" aria-label="Star Forge rules"></textarea>
+<div id="lists"></div>
 <details id="hand"><summary>Or paste each class from Excel or the register</summary>
 <p>One name on each line. "Jaden Baptiste", "Baptiste, Jaden" and "Jaden B." all work.</p>
 <label for="c0">Form 1A, 1 Arcturus</label><textarea id="c0" rows="4" spellcheck="false"></textarea>
 <label for="c1">Form 1B, 1 Betelgeuse</label><textarea id="c1" rows="4" spellcheck="false"></textarea>
 <label for="c2">Form 1C, 1 Capella</label><textarea id="c2" rows="4" spellcheck="false"></textarea></details>
 <h2>2. Check the numbers</h2><div class="count" id="count" aria-live="polite">Nothing pasted yet.</div>
+<p></p><button id="shape" type="button" hidden>Copy the layout with the names hidden</button>
 <h2>3. Copy the finished rules</h2>
 <p>Then in the <b>algebra-quest</b> project, open Firestore Database, then Rules. Press Ctrl+A, paste over everything, and press <b>Publish</b>.</p>
 <button id="copy" type="button">Copy the rules</button> <span id="said" role="status"></span>
@@ -39,30 +42,61 @@ const IDS=['1A','1B','1C'], NAMES=['1 Arcturus','1 Betelgeuse','1 Capella'], $=i
   }
 
 const SHORT=/^[A-Z][A-Za-z.'\-]* [A-Z][a-z]?\.$/;
-/* Star Forge rules: every name in quotes belongs to the class named just before it */
+/* Star Forge rules, however the lists are laid out. Every piece of text in quotes that looks like a name goes into the list it
+   stands in. A class name nearby (in the code or in a note beside it) is only a first guess: the page shows it, and it can be changed. */
+const CLS=t=>{ const m=String(t).match(/arcturus|betelgeuse|capella|ARC|BET|CAP|(?:^|[^A-Za-z0-9])(?:arc|bet|cap)(?![a-z])|1 ?[ABCabc](?![A-Za-z0-9])/i); if(!m) return -1;
+  const k=m[0].toLowerCase().replace(/[^a-z0-9]/g,''); if(!/arcturus|betelgeuse|capella/.test(k)&&/^[abc]/.test(k)&&!/ARC|BET|CAP/.test(m[0])&&/[A-Za-z]/.test(t[m.index-1]||'')) return -1;
+  return /^(arc|1a)/.test(k)?0:/^(bet|1b)/.test(k)?1:2; };
+function pieces(q){                                                      // one quoted text -> the names in it
+  return q.replace(/\\[bs]/g,' ').replace(/\[\.\]|\\+\./g,'.').replace(/\\+'/g,"'").replace(/[\^$()?*+\[\]\\]/g,' ').split(/[|,;\n]/).map(x=>x.replace(/^\s*(ARC|BET|CAP|1[ABC])\s*[:_\/-]?\s*/,'').trim())
+    .filter(x=>/^[A-Za-z][A-Za-z.'\-]*(\s+[A-Za-z.'\-]+)+$/.test(x)&&x.length<50); }
 function fromRules(t){
-  const L=[[],[],[]], re=/\b(ARC|BET|CAP|1A|1B|1C)\b|"([^"\n]*)"|'((?:\\'|[^'\n])*)'/g; let m, at=-1;
-  const cls=x=>({ARC:0,BET:1,CAP:2,'1A':0,'1B':1,'1C':2})[x];
-  t=t.replace(/\/\/[^\n]*/g,'');
-  while(m=re.exec(t)){ const q=m[2]!==undefined?m[2]:m[3]; if(m[1]){ at=cls(m[1]); continue; } if(cls(q)!==undefined){ at=cls(q); continue; }
-    const n=String(q).replace(/\\'/g,"'").trim(); if(at>=0&&SHORT.test(n)) L[at].push({ n, two:'' }); }
-  return L;
+  const G=[]; let cur=null, near=-1, lastName=null; const said=c=>{ near=c; cur=null; const p=G[G.length-1]; if(p&&p.next===undefined) p.next=c; };        // a class is mentioned: it may belong to the list after it, or the one before
+  const open=()=>{ cur={ guess:near, names:[] }; G.push(cur); };
+  const re=/\/\/([^\n]*)|\/\*([\s\S]*?)\*\/|"((?:\\.|[^"\\\n])*)"|'((?:\\.|[^'\\\n])*)'|([\[\]{};])|([A-Za-z_][A-Za-z_0-9]*)|(\S)/g; let m, before='';
+  while(m=re.exec(t)){
+    const note=m[1]!==undefined?m[1]:m[2], q=m[3]!==undefined?m[3]:m[4];
+    if(note!==undefined){ const c=CLS(note); if(c>=0&&note.length<80) said(c); continue; }
+    if(q!==undefined){
+      const names=pieces(q), c=CLS(q), prefix=/^\s*(ARC|BET|CAP|1[ABC])\s*[:_|\/-]/.test(q);
+      if(names.length){ if(prefix&&c>=0&&(!cur||cur.guess!==c)){ near=c; cur=G.find(g=>g.guess===c)||null; } if(!cur) open(); names.forEach(n=>cur.names.push(n)); lastName=names.length===1?{ g:cur, n:names[0] }:null; }
+      else if(c>=0&&q.length<20){
+        if(before===':'&&lastName){ const g0=lastName.g; g0.names.pop(); let g=G.find(x=>x.guess===c&&x.byName); if(!g){ g={ guess:c, names:[], byName:true }; G.push(g); } g.names.push(lastName.n); lastName=null; }   // 'Jaden B.': 'ARC'
+        else said(c); }
+      before='q'; continue; }
+    if(m[6]){ const c=CLS(m[6]); if(c>=0&&/ARC|BET|CAP|arcturus|betelgeuse|capella|^(arc|bet|cap)([A-Z_]|$)/i.test(m[6])&&!/^(better|between|capture|archive|capitali)/i.test(m[6])) said(c); before='w'; continue; }
+    if(m[5]){ if(m[5]!==';'||1){ if(m[5]==='['||m[5]===']') cur=null; if(m[5]===';'||(m[5]===']'&&G.length&&G[G.length-1].names.length&&G[G.length-1].next===undefined)) near=-1; } }   // a second list never borrows the class of the first
+    before=m[0];
+  }
+  if(G.length&&G[0].guess<0&&!G[0].byName&&G.every(g=>g.next>=0)) G.forEach(g=>{ g.guess=g.next; });                        // each class is written after its list
+  return G.filter(g=>g.names.length).reduce((L,g)=>{ const p=L.find(x=>x.guess===g.guess&&g.guess>=0); if(p) p.names.push(...g.names.filter(n=>!p.names.includes(n))); else L.push(g); return L; },[]);
 }
+/* The layout with every name hidden, in case Claude needs to see it. Only words from the rules language are kept. */
+const KEEP=new Set('rules_version service cloud firestore match allow read write create update delete get list if request auth uid resource data return function let in true false null size is string int number map bool float timestamp time date hasOnly hasAll hasAny keys diff affectedKeys matches lower upper split join concat toSet databases database documents players name cls names roster ROSTER classes ARC BET CAP Arcturus Betelgeuse Capella total rounds exists'.split(' '));
+const hide=t=>t.replace(/[A-Za-z_][A-Za-z_0-9]*/g,w=>KEEP.has(w)?w:w.replace(/[A-Z]/g,'X').replace(/[a-z]/g,'x').replace(/[0-9]/g,'0'));
 function fromLines(t){ return t.split(/\n/).map(x=>x.replace(/\t+/g,' ').replace(/^\s*\d+[.)]?\s*/,'').trim()).filter(Boolean).map(x=>{ if(x.includes(',')){ const p=x.split(','); x=p.slice(1).join(' ').trim()+' '+p[0].trim(); }
   return { n:tidyName(x), two:tidyName(x,2) }; }); }
+let found=[];
+function read(){ found=fromRules($('old').value); if(found.length===3&&found.every(g=>g.guess<0)) found.forEach((g,i)=>g.guess=i);
+  const left=[0,1,2].filter(k=>!found.some(g=>g.guess===k)), odd=found.filter(g=>g.guess<0); if(found.length===3&&odd.length===1&&left.length===1) odd[0].guess=left[0];
+  $('lists').innerHTML=found.map((g,i)=>'<label class="row"><span>'+g.names.length+(g.names.length===1?' name':' names')+', starting with <b>'+g.names.slice(0,2).map(n=>n.replace(/[<&]/g,'')).join('</b> and <b>')+'</b></span><select data-i="'+i+'"><option value="-1">Which class?</option>'+NAMES.map((n,k)=>'<option value="'+k+'"'+(k===g.guess?' selected':'')+'>'+n+'</option>').join('')+'</select></label>').join('');
+  $('lists').querySelectorAll('select').forEach(x=>x.onchange=()=>{ found[x.dataset.i].guess=+x.value; run(); }); run(); }
 function run(){
-  const typed=IDS.map((_,i)=>fromLines($('c'+i).value)), old=fromRules($('old').value); let out=RULES, lines=[], notes=[], total=0;
-  IDS.forEach((id,i)=>{ const src=typed[i].length?typed[i]:old[i], seen=new Set(), list=[];
+  let out=RULES, lines=[], notes=[], total=0; const none=found.filter(g=>g.guess<0).length;
+  IDS.forEach((id,i)=>{ const hand=fromLines($('c'+i).value), src=hand.length?hand:found.filter(g=>g.guess===i).flatMap(g=>g.names).map(n=>({ n:tidyName(n), two:tidyName(n,2) })), seen=new Set(), list=[];
     src.forEach(({n,two})=>{ if(!SHORT.test(n)){ notes.push(NAMES[i]+': "'+n+'" has no surname, so it was left out.'); return; }
       if(!seen.has(n)){ seen.add(n); list.push(n); }
       else if(two&&two!==n&&!seen.has(two)){ seen.add(two); list.push(two); notes.push(NAMES[i]+': two students are '+n+' The second one is on the list as '+two); }
       else notes.push(NAMES[i]+': '+n+' is there twice. It was kept once.'); });
     total+=list.length; lines.push(NAMES[i]+' (Form '+id+'): '+list.length+' names');
     out=out.replace('/*'+id+'*/',()=>'\n          '+list.map(n=>'"'+n+'"').join(', ')+'\n        '); });
-  $('count').textContent=lines.join('\n')+(notes.length?'\n\n'+notes.join('\n'):'')+($('old').value&&!total?'\n\nNo names were found in what you pasted. Open the part below the box and paste each class instead.':'');
+  const lost=$('old').value.trim()&&!found.length;
+  $('count').textContent=lines.join('\n')+(none?'\n\nChoose a class for the list'+(none>1?'s':'')+' above.':'')+(notes.length?'\n\n'+notes.join('\n'):'')+(lost?'\n\nNo names were found in what you pasted. Use "Paste each class" above, or press the button below so that Claude can see the layout without the names.':'');
+  $('shape').hidden=!lost;
   $('out').value=out;
 }
-document.querySelectorAll('textarea:not([readonly])').forEach(t=>t.oninput=run);
+['c0','c1','c2'].forEach(i=>$(i).oninput=run); $('old').oninput=read;
+$('shape').onclick=async()=>{ try{ await navigator.clipboard.writeText(hide($('old').value)); $('shape').textContent='Copied. Paste it to Claude: the names are hidden.'; }catch(e){ $('out').value=hide($('old').value); $('shape').textContent='Copy it from the box at the bottom.'; } };
 $('copy').onclick=async()=>{ let ok=true; try{ await navigator.clipboard.writeText($('out').value); }catch(e){ $('out').select(); ok=document.execCommand('copy'); } $('said').textContent=ok?'Copied. Now publish them in algebra-quest.':'Click in the box below, then press Ctrl+A and Ctrl+C.'; };
 run();
 </script></body></html>
