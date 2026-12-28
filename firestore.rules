@@ -1,0 +1,78 @@
+rules_version = '2';
+// ALGEBRA QUEST: who may read and write what.
+// Paste this in the Firebase console: Firestore Database > Rules > Publish.
+// PRIVATE once the names are in it. Do not put the version with names on GitHub, and do not paste it into an AI.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== CLASS LISTS: Mr. Legall types these. =====
+    // Each name is first name + first letter of surname + full stop, like 'Jaden B.'
+    // Two students with the same name: the second one uses two letters, like 'Jaden Br.'
+    function onList(klass, name) {
+      return (klass == '1A' && name in [ /*1A*/ ])
+      || (klass == '1B' && name in [ /*1B*/ ])
+      || (klass == '1C' && name in [ /*1C*/ ])
+      // TESTERS: anyone may join this group with any name. Delete the next line when testing is over.
+      || (klass == 'Testers' && name.matches('^[A-Za-z].{1,22}$'))
+      ;
+    }
+
+    // Mr. Legall: signed in with Google, using exactly this Gmail
+    function isTeacher() {
+      return request.auth != null
+        && request.auth.token.get('email', '') == 'legall.ev@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
+    }
+    // the phone that owns this record
+    function isOwner(id) { return request.auth != null && request.auth.uid == id; }
+
+    function student(id)  { return get(/databases/$(database)/documents/students/$(id)).data; }
+    function studentAfter(id) { return getAfter(/databases/$(database)/documents/students/$(id)).data; }
+    function nameAfter(key) { return getAfter(/databases/$(database)/documents/names/$(key)).data; }
+
+    // the first record of this name, or a second phone linked to that first record
+    function nameIsMine(id, d) {
+      return nameAfter(d.klass + '|' + d.name).uid == (d.groupId == '' ? id : d.groupId);
+    }
+    function goodStudent(d) {
+      return d.keys().hasOnly(['name', 'klass', 'best', 'groupId', 'updated'])
+        && d.name is string && d.name.size() <= 24 && d.klass is string && d.groupId is string
+        && d.best is list && d.best.size() == 6 && d.updated == request.time;
+    }
+
+    // STUDENTS: name, class and best result on each level
+    match /students/{id} {
+      allow get: if isOwner(id) || isTeacher() || (request.auth != null && student(request.auth.uid).groupId == id);
+      allow list, delete: if isTeacher();
+      allow create: if isOwner(id) && goodStudent(request.resource.data)
+        && onList(request.resource.data.klass, request.resource.data.name)
+        && nameIsMine(id, request.resource.data);
+      // later saves may change only the results, never the name or class
+      allow update: if isOwner(id) && goodStudent(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['best', 'updated']);
+    }
+
+    // REPORTS: the mistakes. A phone can send its own; only Mr. Legall can read them.
+    match /reports/{id} {
+      allow read, delete: if isTeacher();
+      allow create, update: if isOwner(id)
+        && request.resource.data.keys().hasOnly(['wrong', 'mistakes', 'eg', 'last', 'updated'])
+        && request.resource.data.wrong is list && request.resource.data.wrong.size() == 6
+        && request.resource.data.mistakes is map && request.resource.data.mistakes.size() <= 12
+        && request.resource.data.eg is map && request.resource.data.eg.size() <= 12
+        && request.resource.data.last is number && request.resource.data.updated == request.time
+        && existsAfter(/databases/$(database)/documents/students/$(id));
+    }
+
+    // NAMES: which record belongs to a name, for "Is this you?" on a second phone.
+    // A phone can ask about one exact name. It can never see the list.
+    match /names/{key} {
+      allow get: if request.auth != null;
+      allow list, delete: if isTeacher();
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
+        && studentAfter(request.auth.uid).groupId == ''
+        && key == studentAfter(request.auth.uid).klass + '|' + studentAfter(request.auth.uid).name;
+    }
+  }
+}

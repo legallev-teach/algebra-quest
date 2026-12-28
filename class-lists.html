@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex"><title>Class list maker</title>
+<style>
+ body{ margin:0; background:#FFF7EC; color:#3D2B1F; font:600 17px/1.5 Nunito,system-ui,sans-serif; } main{ max-width:720px; margin:0 auto; padding:24px 18px 60px; }
+ h1{ font-size:28px; line-height:1.2; margin:0 0 6px; } h2{ font-size:20px; margin:30px 0 4px; } p{ margin:4px 0 12px; }
+ textarea{ width:100%; box-sizing:border-box; font:15px/1.4 ui-monospace,Consolas,monospace; border:2px solid #3D2B1F; border-radius:12px; padding:10px; background:#fff; color:inherit; }
+ label{ font-weight:800; display:block; margin-top:12px; } button{ font:800 17px system-ui,sans-serif; color:inherit; background:#F4B942; border:2px solid #3D2B1F; border-radius:12px; padding:12px 20px; min-height:48px; cursor:pointer; }
+ .count{ background:#FFE9B8; border-radius:12px; padding:12px 16px; white-space:pre-line; } .bad{ color:#A93226; font-weight:800; } details{ margin-top:14px; } summary{ cursor:pointer; font-weight:800; }
+ textarea:focus-visible,button:focus-visible,summary:focus-visible{ outline:3px solid #FF7A1A; outline-offset:2px; }
+</style></head><body><main>
+<h1>Class list maker</h1>
+<p>This fills your class lists into the Algebra Quest rules. It works only inside this browser. The page is blocked from sending anything, and nothing is saved when you close it.</p>
+<h2>1. Paste your Star Forge rules</h2>
+<p>In Firebase, open the <b>Star Forge</b> project, then Firestore Database, then Rules. Click in the rules, press Ctrl+A and Ctrl+C, then paste here.</p>
+<textarea id="old" rows="6" spellcheck="false" aria-label="Star Forge rules"></textarea>
+<details id="hand"><summary>Or paste each class from Excel or the register</summary>
+<p>One name on each line. "Jaden Baptiste", "Baptiste, Jaden" and "Jaden B." all work.</p>
+<label for="c0">Form 1A, 1 Arcturus</label><textarea id="c0" rows="4" spellcheck="false"></textarea>
+<label for="c1">Form 1B, 1 Betelgeuse</label><textarea id="c1" rows="4" spellcheck="false"></textarea>
+<label for="c2">Form 1C, 1 Capella</label><textarea id="c2" rows="4" spellcheck="false"></textarea></details>
+<h2>2. Check the numbers</h2><div class="count" id="count" aria-live="polite">Nothing pasted yet.</div>
+<h2>3. Copy the finished rules</h2>
+<p>Then in the <b>algebra-quest</b> project, open Firestore Database, then Rules. Press Ctrl+A, paste over everything, and press <b>Publish</b>.</p>
+<button id="copy" type="button">Copy the rules</button> <span id="said" role="status"></span>
+<p></p><textarea id="out" rows="10" readonly spellcheck="false" aria-label="Finished rules"></textarea>
+</main><script>
+const RULES="rules_version = '2';\n// ALGEBRA QUEST: who may read and write what.\n// Paste this in the Firebase console: Firestore Database > Rules > Publish.\n// PRIVATE once the names are in it. Do not put the version with names on GitHub, and do not paste it into an AI.\nservice cloud.firestore {\n  match /databases/{database}/documents {\n\n    // ===== CLASS LISTS: Mr. Legall types these. =====\n    // Each name is first name + first letter of surname + full stop, like 'Jaden B.'\n    // Two students with the same name: the second one uses two letters, like 'Jaden Br.'\n    function onList(klass, name) {\n      return (klass == '1A' && name in [ /*1A*/ ])\n      || (klass == '1B' && name in [ /*1B*/ ])\n      || (klass == '1C' && name in [ /*1C*/ ])\n      // TESTERS: anyone may join this group with any name. Delete the next line when testing is over.\n      || (klass == 'Testers' && name.matches('^[A-Za-z].{1,22}$'))\n      ;\n    }\n\n    // Mr. Legall: signed in with Google, using exactly this Gmail\n    function isTeacher() {\n      return request.auth != null\n        && request.auth.token.get('email', '') == 'legall.ev@gmail.com'\n        && request.auth.token.get('email_verified', false) == true;\n    }\n    // the phone that owns this record\n    function isOwner(id) { return request.auth != null && request.auth.uid == id; }\n\n    function student(id)  { return get(/databases/$(database)/documents/students/$(id)).data; }\n    function studentAfter(id) { return getAfter(/databases/$(database)/documents/students/$(id)).data; }\n    function nameAfter(key) { return getAfter(/databases/$(database)/documents/names/$(key)).data; }\n\n    // the first record of this name, or a second phone linked to that first record\n    function nameIsMine(id, d) {\n      return nameAfter(d.klass + '|' + d.name).uid == (d.groupId == '' ? id : d.groupId);\n    }\n    function goodStudent(d) {\n      return d.keys().hasOnly(['name', 'klass', 'best', 'groupId', 'updated'])\n        && d.name is string && d.name.size() <= 24 && d.klass is string && d.groupId is string\n        && d.best is list && d.best.size() == 6 && d.updated == request.time;\n    }\n\n    // STUDENTS: name, class and best result on each level\n    match /students/{id} {\n      allow get: if isOwner(id) || isTeacher() || (request.auth != null && student(request.auth.uid).groupId == id);\n      allow list, delete: if isTeacher();\n      allow create: if isOwner(id) && goodStudent(request.resource.data)\n        && onList(request.resource.data.klass, request.resource.data.name)\n        && nameIsMine(id, request.resource.data);\n      // later saves may change only the results, never the name or class\n      allow update: if isOwner(id) && goodStudent(request.resource.data)\n        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['best', 'updated']);\n    }\n\n    // REPORTS: the mistakes. A phone can send its own; only Mr. Legall can read them.\n    match /reports/{id} {\n      allow read, delete: if isTeacher();\n      allow create, update: if isOwner(id)\n        && request.resource.data.keys().hasOnly(['wrong', 'mistakes', 'eg', 'last', 'updated'])\n        && request.resource.data.wrong is list && request.resource.data.wrong.size() == 6\n        && request.resource.data.mistakes is map && request.resource.data.mistakes.size() <= 12\n        && request.resource.data.eg is map && request.resource.data.eg.size() <= 12\n        && request.resource.data.last is number && request.resource.data.updated == request.time\n        && existsAfter(/databases/$(database)/documents/students/$(id));\n    }\n\n    // NAMES: which record belongs to a name, for \"Is this you?\" on a second phone.\n    // A phone can ask about one exact name. It can never see the list.\n    match /names/{key} {\n      allow get: if request.auth != null;\n      allow list, delete: if isTeacher();\n      allow create: if request.auth != null\n        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid\n        && studentAfter(request.auth.uid).groupId == ''\n        && key == studentAfter(request.auth.uid).klass + '|' + studentAfter(request.auth.uid).name;\n    }\n  }\n}\n";
+const IDS=['1A','1B','1C'], NAMES=['1 Arcturus','1 Betelgeuse','1 Capella'], $=i=>document.getElementById(i);
+/* the same clean-up as the game, so that what a student types will match the list */
+  function tidyName(raw, letters){
+    const w = String(raw).replace(/[^A-Za-z .'\-]/g,'').replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
+    if(!w.length) return '';
+    const fix = x => { if(x.includes("'") || (x.length > 1 && x === x.toUpperCase())) x = x.toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1).replace(/'([a-z])/g, (m, c) => "'" + c.toUpperCase()); };
+    const first = fix(w[0]); if(w.length < 2) return first.slice(0, 24);
+    const last = w[w.length - 1].replace(/^[^A-Za-z]+/,'').replace(/[^A-Za-z]/g,'').toLowerCase().slice(0, letters || 1);
+    return last ? (first + ' ' + last.charAt(0).toUpperCase() + last.slice(1) + '.').slice(0, 24) : first;
+  }
+
+const SHORT=/^[A-Z][A-Za-z.'\-]* [A-Z][a-z]?\.$/;
+/* Star Forge rules: every name in quotes belongs to the class named just before it */
+function fromRules(t){
+  const L=[[],[],[]], re=/\b(ARC|BET|CAP|1A|1B|1C)\b|"([^"\n]*)"|'((?:\\'|[^'\n])*)'/g; let m, at=-1;
+  const cls=x=>({ARC:0,BET:1,CAP:2,'1A':0,'1B':1,'1C':2})[x];
+  t=t.replace(/\/\/[^\n]*/g,'');
+  while(m=re.exec(t)){ const q=m[2]!==undefined?m[2]:m[3]; if(m[1]){ at=cls(m[1]); continue; } if(cls(q)!==undefined){ at=cls(q); continue; }
+    const n=String(q).replace(/\\'/g,"'").trim(); if(at>=0&&SHORT.test(n)) L[at].push({ n, two:'' }); }
+  return L;
+}
+function fromLines(t){ return t.split(/\n/).map(x=>x.replace(/\t+/g,' ').replace(/^\s*\d+[.)]?\s*/,'').trim()).filter(Boolean).map(x=>{ if(x.includes(',')){ const p=x.split(','); x=p.slice(1).join(' ').trim()+' '+p[0].trim(); }
+  return { n:tidyName(x), two:tidyName(x,2) }; }); }
+function run(){
+  const typed=IDS.map((_,i)=>fromLines($('c'+i).value)), old=fromRules($('old').value); let out=RULES, lines=[], notes=[], total=0;
+  IDS.forEach((id,i)=>{ const src=typed[i].length?typed[i]:old[i], seen=new Set(), list=[];
+    src.forEach(({n,two})=>{ if(!SHORT.test(n)){ notes.push(NAMES[i]+': "'+n+'" has no surname, so it was left out.'); return; }
+      if(!seen.has(n)){ seen.add(n); list.push(n); }
+      else if(two&&two!==n&&!seen.has(two)){ seen.add(two); list.push(two); notes.push(NAMES[i]+': two students are '+n+' The second one is on the list as '+two); }
+      else notes.push(NAMES[i]+': '+n+' is there twice. It was kept once.'); });
+    total+=list.length; lines.push(NAMES[i]+' (Form '+id+'): '+list.length+' names');
+    out=out.replace('/*'+id+'*/',()=>'\n          '+list.map(n=>'"'+n+'"').join(', ')+'\n        '); });
+  $('count').textContent=lines.join('\n')+(notes.length?'\n\n'+notes.join('\n'):'')+($('old').value&&!total?'\n\nNo names were found in what you pasted. Open the part below the box and paste each class instead.':'');
+  $('out').value=out;
+}
+document.querySelectorAll('textarea:not([readonly])').forEach(t=>t.oninput=run);
+$('copy').onclick=async()=>{ let ok=true; try{ await navigator.clipboard.writeText($('out').value); }catch(e){ $('out').select(); ok=document.execCommand('copy'); } $('said').textContent=ok?'Copied. Now publish them in algebra-quest.':'Click in the box below, then press Ctrl+A and Ctrl+C.'; };
+run();
+</script></body></html>

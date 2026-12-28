@@ -57,7 +57,7 @@
 <body>
 <header><div class="wrap"><h1>Algebra Quest: my classes</h1>
   <label class="pick">Class <select id="klass"></select></label>
-  <label class="pick">Show <select id="source"><option value="sample">Sample class</option><option value="device">This device</option></select></label>
+  <label class="pick">Show <select id="source"><option value="live">My students</option><option value="sample">Sample class</option><option value="device">This device</option></select></label>
 </div></header>
 <div class="note" id="note"><div class="wrap" id="noteText"></div></div>
 <main class="wrap" id="main"></main>
@@ -75,7 +75,7 @@ const AWAY_DAYS=7;         // not played for this many days = away
 /* Each mistake: what it is, and one thing to try in class. */
 const MISTAKES={
   repeat:{ name:'Repeated the operation instead of undoing it', eg:'x − 3 = 7, and they chose − 3 again.', tip:'Ask: "What was done to x? What would take that away?" Let them say the undoing step aloud before they write it.' },
-  sides:{ name:'Did not do the same thing to both sides', eg:'They added 3 on the left and something different on the right.', tip:'Go back to a real or drawn scale. Change one side only, let them see it tip, and ask how to level it.' },
+  sides:{ name:'Did not balance the other side', eg:'They took 3 away on the left to free x, and did something different on the right.', tip:'Go back to a real or drawn scale. Change one side only, let them see it tip, and ask how to level it.' },
   order:{ name:'Undid two steps in the wrong order', eg:'2x + 4 = 10, and they divided by 2 before they dealt with the 4.', tip:'Ask: "Which number is on the outside?" Have them peel that one off first, and then deal with the number attached to x.' },
   number:{ name:'Right operation, wrong number', eg:'x − 9 = 4, and they chose + 10.', tip:'Have them circle the number attached to x before they choose anything.' },
   other:{ name:'Chose an operation that does not undo it', eg:'x ÷ 3 = 10, and they chose + 3.', tip:'Revisit the pairs: adding and subtracting undo each other; multiplying and dividing undo each other.' },
@@ -110,8 +110,9 @@ function summarise(name,klass,records,attempts){
 }
 
 /* ═══════════ 2. WHERE THE STUDENTS COME FROM ═══════════
-   Every source gives back a list of summaries. Firebase will be one more entry here; nothing below this part will change. */
+   Every source gives back a list of summaries. */
 const SOURCES={
+  live:{ note:'Your students, from Firebase. Only your Google account can open this.', load:liveClass },
   sample:{ note:'These students are invented, so that you can see how the page works.', load:sampleClass },
   device:{ note:'This shows only what was played in this browser on this device.', load(){
     const read=k=>{ try{ return JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ return []; } }, R=read('algebraQuest.flightRecord'), A=read('algebraQuest.attempts'), who={};
@@ -140,6 +141,44 @@ function sampleClass(){                                                    // in
   return out;
 }
 
+/* ═══════════ MY STUDENTS: FIREBASE ═══════════
+   Mr. Legall signs in with Google. The Firebase rules refuse every other account, so this page being public gives nothing away. */
+const CONFIG={ apiKey:'AIzaSyBlkG2-trRSUiM4iMcHq4pbn3CDVoGkx_8',authDomain:'algebra-quest-35381.firebaseapp.com',projectId:'algebra-quest-35381',storageBucket:'algebra-quest-35381.firebasestorage.app',messagingSenderId:'464073928420',appId:'1:464073928420:web:0c98c5d6e959a1e4a106f1' };
+const SDK='https://www.gstatic.com/firebasejs/13.5.0/'; let A=null, F=null, auth=null, db=null, liveMsg='';
+async function liveClass(){                                               // gives back the list, or null when a sign-in is needed
+  try{
+    if(!auth){ const [a,au,fs]=await Promise.all(['app','auth','firestore-lite'].map(m=>import(SDK+'firebase-'+m+'.js'))); A=au; F=fs; const app=a.initializeApp(CONFIG,'teacher'); auth=A.getAuth(app); db=F.getFirestore(app); }   // its own name, so it never mixes with a student's sign-in on this computer
+    await auth.authStateReady(); if(!auth.currentUser) return null;
+    const [st,rp]=await Promise.all(['students','reports'].map(x=>F.getDocs(F.collection(db,x)))), R={}; rp.docs.forEach(d=>R[d.id]=d.data());
+    return merge(st.docs.map(d=>({ id:d.id,...d.data() })),R);
+  }catch(e){ const c=String(e&&e.code||e); liveMsg=/permission-denied/.test(c)?'Firebase refused '+(auth&&auth.currentUser?auth.currentUser.email:'this account')+'. Use the Gmail that is in the rules, and check that the rules are published.':'Firebase could not be reached. Check the internet and try again. ('+c+')'; return null; }
+}
+/* One student may play on two phones. The phones are joined here: the best stars, and all the mistakes. */
+function merge(docs,R){
+  const G={}, num=x=>Math.max(0,Math.round(Number(x)||0));
+  for(const d of docs){ const root=d.groupId||d.id, s=G[root]=G[root]||{ name:'',klass:'',stars:[0,0,0,0,0,0],wrong:[0,0,0,0,0,0],mistakes:{},eg:{},last:0,ids:[] }, r=R[d.id]||{};
+    if(!s.name||d.id===root){ s.name=String(d.name); s.klass=String(d.klass); } s.ids.push(d.id);
+    (d.best||[]).slice(0,6).forEach((v,i)=>{ s.stars[i]=Math.max(s.stars[i],v<0?0:v>=.99?3:v>=.7?2:1); });
+    (r.wrong||[]).slice(0,6).forEach((v,i)=>{ s.wrong[i]+=num(v); });
+    for(const k in r.mistakes||{}) if(MISTAKES[k]){ const m=s.mistakes[k]=s.mistakes[k]||{ n:0,acts:{} }; m.n+=num(r.mistakes[k].n); for(const a in r.mistakes[k].acts||{}) if(/^[1-6]$/.test(a)) m.acts[a]=(m.acts[a]||0)+num(r.mistakes[k].acts[a]); }
+    const t=Math.min(Date.now(),Number(r.last)||0); for(const k in r.eg||{}) if(MISTAKES[k]&&(t>=s.last||!s.eg[k])) s.eg[k]=String(r.eg[k]).slice(0,120); s.last=Math.max(s.last,t); }
+  return Object.values(G).map(s=>{ s.done=0; while(s.done<6&&s.stars[s.done]) s.done++; return s; });
+}
+function signInCard(){
+  $('klass').innerHTML='<option>None yet</option>';
+  $('main').innerHTML='<div class="empty"><h2>Open your classes</h2><p>'+(esc(liveMsg)||'Sign in with your Gmail. Students cannot open this: Firebase refuses every other account.')+'</p><button type="button" id="gin">Sign in with Google</button></div>';
+  $('gin').onclick=async()=>{ if(!auth) return load(); try{ const p=new A.GoogleAuthProvider(); p.setCustomParameters({ prompt:'select_account' }); await A.signInWithPopup(auth,p); load(); }
+    catch(e){ const c=String(e&&e.code); if(/popup-closed|cancelled/.test(c)) return; liveMsg=/popup-blocked/.test(c)?'The browser blocked the Google window. Allow pop-ups for this page and try again.':/unauthorized-domain/.test(c)?'This web address is not on the Authorized domains list in Firebase yet.':'Google sign-in did not work ('+c+').'; signInCard(); } };
+}
+function liveBar(){ return '<section class="tools"><button type="button" id="again">Refresh</button><button type="button" id="gout">Sign out</button></section>'; }
+function wireLive(){ if($('again')) $('again').onclick=load; if($('gout')) $('gout').onclick=async()=>{ await auth.signOut(); load(); }; }
+/* For a wrong name, or a student who tapped "Yes, this is me" by mistake. The game on the phone keeps its progress and asks for the name again. */
+async function removeStudent(s,d){
+  if(!confirm('Remove the online record for '+s.name+' in '+s.klass+'? This cannot be undone. The progress on the phone stays, and the game will ask for the name again.')) return;
+  try{ const b=F.writeBatch(db); s.ids.forEach(id=>{ b.delete(F.doc(db,'students',id)); b.delete(F.doc(db,'reports',id)); }); b.delete(F.doc(db,'names',s.klass+'|'+s.name)); await b.commit(); d.close(); load(); }
+  catch(e){ alert('That did not work: '+(e&&e.code||e)); }
+}
+
 /* ═══════════ 3. THE PAGE ═══════════ */
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), days=t=>t?Math.floor((Date.now()-t)/864e5):null;
 const plural=(n,w)=>n+' '+w+(n===1?'':'s'), ago=t=>{ const d=days(t); return d===null?'never':d<1?'today':d===1?'yesterday':d+' days ago'; };
@@ -152,19 +191,23 @@ function needs(){ const L=[]; for(const s of students){ const here=s.done<6?s.wr
     if(stuck||away) L.push([s,(stuck?'May be stuck on '+LEVELS[s.done]+': '+here+' wrong choices so far':'')+(stuck&&away?'. ':'')+(away?'Last played '+d+' days ago':''),stuck&&away?0:stuck?1:2]); }
   return L.sort((a,b)=>a[2]-b[2]||b[0].wrong[b[0].done]-a[0].wrong[a[0].done]); }
 
-function load(){ const src=SOURCES[$('source').value]; $('noteText').textContent=src.note; all=src.load(); const ks=[...new Set(all.map(s=>s.klass))].sort();
-  $('klass').innerHTML=ks.map(k=>'<option>'+esc(k)+'</option>').join('')||'<option>None yet</option>'; openMistake=null; draw(); }
+async function load(){ const which=$('source').value, src=SOURCES[which], keep=$('klass').value; $('noteText').textContent=src.note; all=[]; liveMsg='';
+  if(which==='live'){ $('klass').innerHTML='<option>…</option>'; $('main').innerHTML='<div class="empty"><h2>Opening your classes…</h2></div>'; }
+  const got=await src.load(); if($('source').value!==which) return; if(!got) return signInCard(); all=got; const ks=[...new Set(all.map(s=>s.klass))].sort();
+  $('klass').innerHTML=ks.map(k=>'<option>'+esc(k)+'</option>').join('')||'<option>None yet</option>'; if(ks.includes(keep)) $('klass').value=keep; openMistake=null; draw(); }
 function draw(){
   students=all.filter(s=>s.klass===$('klass').value); const main=$('main');
+  if(!students.length&&$('source').value==='live'){ main.innerHTML='<div class="empty"><h2>Nobody has signed in yet</h2><p>A student appears here after signing in on the game.</p>'+liveBar()+'</div>'; wireLive(); return; }
   if(!students.length){ main.innerHTML='<div class="empty"><h2>Nothing has been played here yet</h2><p>Play a level of Algebra Quest in this same browser, then come back. The game and this page must be on the same website to share a record.</p></div>'; return; }
   const M=mistakeList(), N=needs(), top=M[0], at=[0,0,0,0,0,0,0]; students.forEach(s=>at[s.done]++); const most=Math.max(...at);
-  const lead=top?top.who.length+' of '+students.length+' students '+top.k.replace(/.*/,k=>({ repeat:'repeat the operation instead of undoing it',sides:'do not treat both sides the same',order:'undo two steps in the wrong order',number:'choose the wrong number',other:'choose an operation that does not undo it',naming:'name the operation wrongly',tipping:'move the scale the wrong way',tidy:'make mistakes in the tidy-up',inspect:'doubt lines that are correct' })[k]):'No repeated mistakes yet';
+  const lead=top?top.who.length+' of '+students.length+' students '+top.k.replace(/.*/,k=>({ repeat:'repeat the operation instead of undoing it',sides:'do not balance the other side',order:'undo two steps in the wrong order',number:'choose the wrong number',other:'choose an operation that does not undo it',naming:'name the operation wrongly',tipping:'move the scale the wrong way',tidy:'make mistakes in the tidy-up',inspect:'doubt lines that are correct' })[k]):'No repeated mistakes yet';
   main.innerHTML='<h2 class="lead">'+lead+'</h2><p>'+(top?esc(MISTAKES[top.k].tip):'When students make the same mistake more than once, it will show here.')+'</p>'
   +(M.length?'<section><h2>What to reteach</h2><p>How many students made each mistake at least '+REPEATED+' times. Tap one to see who, and what to try.</p><ul class="miss">'+M.map(m=>'<li><button type="button" data-m="'+m.k+'" aria-expanded="'+(openMistake===m.k)+'"><span>'+MISTAKES[m.k].name+'</span><span class="bar"><i style="width:'+100*m.who.length/students.length+'%"></i></span><b>'+m.who.length+'</b></button>'+(openMistake===m.k?more(m):'')+'</li>').join('')+'</ul></section>':'')
   +'<section><h2>Where the class is</h2><p>The level each student is working on now.</p><div class="levels">'+at.map((n,i)=>'<div class="'+(i===6?'end':'')+'"><div class="col"><span>'+n+'</span><i style="height:'+(n/most*92)+'px"></i></div><small>'+(i<6?(i+1)+'<span> · '+LEVELS[i]+'</span>':'Done')+'</small></div>').join('')+'</div></section>'
   +'<section><h2>Who may need you</h2><p>Students with '+STUCK_TAPS+' or more wrong choices in the level they are on, or who have not played for '+AWAY_DAYS+' days.</p>'+(N.length?'<div class="need">'+(showAll?N:N.slice(0,FEW)).map(([s,why])=>'<button type="button" data-s="'+all.indexOf(s)+'"><b>'+esc(s.name)+'</b>'+why+'</button>').join('')+'</div>'+(N.length>FEW?'<div class="tools" style="margin-top:12px"><button type="button" id="allneed">'+(showAll?'Show fewer':'Show all '+N.length)+'</button></div>':''):'<p>Nobody right now.</p>')+'</section>'
   +'<section><h2>Every student</h2><p>Stars show the best finish on each level. Tap a name for details.</p><div class="tools"><label class="pick">Sort by <select id="sort"><option value="name">Name</option><option value="least">Least progress</option><option value="most">Most progress</option><option value="wrong">Most wrong choices</option></select></label><button type="button" id="copy">Copy table</button></div><div class="scroll"><table><thead><tr><th class="name">Student</th>'+LEVELS.map((l,i)=>'<th title="'+l+'">Level '+(i+1)+'</th>').join('')+'<th>Stars</th><th>Wrong choices</th><th>Last played</th></tr></thead><tbody>'
-  +sorted().map(s=>'<tr><td class="name"><button type="button" data-s="'+all.indexOf(s)+'">'+esc(s.name)+'</button></td>'+s.stars.map((n,i)=>'<td>'+(n?'<span class="st" aria-label="'+plural(n,'star')+'">'+'★'.repeat(n)+'</span>':i===s.done?'<span class="now">here</span>':'<span class="no">–</span>')+'</td>').join('')+'<td>'+starsOf(s)+' / 18</td><td>'+wrongOf(s)+'</td><td>'+ago(s.last)+'</td></tr>').join('')+'</tbody></table></div></section>';
+  +sorted().map(s=>'<tr><td class="name"><button type="button" data-s="'+all.indexOf(s)+'">'+esc(s.name)+'</button></td>'+s.stars.map((n,i)=>'<td>'+(n?'<span class="st" aria-label="'+plural(n,'star')+'">'+'★'.repeat(n)+'</span>':i===s.done?'<span class="now">here</span>':'<span class="no">–</span>')+'</td>').join('')+'<td>'+starsOf(s)+' / 18</td><td>'+wrongOf(s)+'</td><td>'+ago(s.last)+'</td></tr>').join('')+'</tbody></table></div></section>'+($('source').value==='live'?liveBar():'');
+  wireLive();
   if($('allneed')) $('allneed').onclick=()=>{ showAll=!showAll; draw(); $('allneed').focus(); };
   $('sort').value=sortBy; $('sort').onchange=e=>{ sortBy=e.target.value; draw(); $('sort').focus(); };
   $('copy').onclick=async e=>{ const b=e.currentTarget, t=[['Student',...LEVELS,'Stars','Wrong choices','Last played'],...sorted().map(s=>[s.name,...s.stars,starsOf(s),wrongOf(s),s.last?new Date(s.last).toLocaleDateString():''])].map(r=>r.join('\t')).join('\n'); try{ await navigator.clipboard.writeText(t); b.textContent='Copied. Paste it into a spreadsheet'; }catch(x){ b.textContent='This browser blocked copying'; } };
@@ -178,8 +221,9 @@ function more(m){ const d=MISTAKES[m.k]; return '<div class="more"><div><b>What 
 function person(s){ const ms=Object.entries(s.mistakes).sort((a,b)=>b[1].n-a[1].n), d=$('who');
   d.innerHTML='<h2>'+esc(s.name)+'</h2><p>'+(s.done<6?'Working on level '+(s.done+1)+', '+LEVELS[s.done]:'Finished all six levels')+'. '+plural(starsOf(s),'star')+'. Last played '+ago(s.last)+'.</p>'
   +'<h3>Mistakes</h3>'+(ms.length?'<ul>'+ms.map(([k,m])=>'<li>'+MISTAKES[k].name+': <b>'+(m.n===1?'once':m.n+' times')+'</b>, on level'+(Object.keys(m.acts).length>1?'s ':' ')+Object.keys(m.acts).join(', ').replace(/, (\d)$/,' and $1')+(s.eg[k]?'. Latest: '+esc(s.eg[k]):'')+'.</li>').join('')+'</ul>':'<p>None recorded.</p>')
-  +(ms.length?'<h3>Try this first</h3><p>'+esc(MISTAKES[ms[0][0]].tip)+'</p>':'')+'<button type="button" id="shut">Close</button>'; d.showModal(); $('shut').onclick=()=>d.close(); }
+  +(ms.length?'<h3>Try this first</h3><p>'+esc(MISTAKES[ms[0][0]].tip)+'</p>':'')+(s.ids?'<p>'+(s.ids.length>1?'Plays on '+s.ids.length+' phones. ':'')+'</p><button type="button" id="gone">Remove this student\u2019s online record</button> ':'')+'<button type="button" id="shut">Close</button>'; d.showModal(); if(s.ids) $('gone').onclick=()=>removeStudent(s,d); $('shut').onclick=()=>d.close(); }
 $('source').onchange=load; $('klass').onchange=()=>{ openMistake=null; draw(); }; $('who').onclick=e=>{ if(e.target===$('who')) $('who').close(); };
+if(!/github\.io$|^localhost$/.test(location.hostname)) $('source').value='sample';      // Firebase only answers on the real website
 load();
 </script>
 </body>
