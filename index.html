@@ -1721,6 +1721,10 @@
   .eq .frac .xout::after{content:''; position:absolute; left:-3px; right:-3px; top:46%; height:3px;
     background:var(--bad); border-radius:2px; transform-origin:center;
     transform:rotate(-24deg) scaleX(0); animation:xoutDraw .7s ease-out forwards;}
+  /* the small number written beside a crossed-out one: 8/2 becomes 4/1, then 4 */
+  .eq .small{position:absolute; left:calc(100% + 3px); top:-.15em; font-size:.56em; line-height:1; color:var(--good); opacity:0; animation:takeSettle .35s ease .95s forwards;}
+  .eq .frac.sum .num, .eq .frac.sum .den{padding-right:24px; padding-left:24px;}
+  .eq .frac.over1 .num{color:var(--good); border-color:var(--ink);} .eq .frac.over1 .den{color:var(--ink);}
   @keyframes xoutDraw{to{transform:rotate(-24deg) scaleX(1);}}
 
   /* ── Right-side arithmetic: addition JOINS, subtraction TAKES AWAY ── */
@@ -3750,6 +3754,7 @@ const AQ = (function(){
     const ask = window.confirm;
     window.confirm = () => true;
     try{ goTo(act); } finally{ window.confirm = ask; devBookmark = null; }
+    if(tapId === 'jobs'){ AQJobs.show(act, goMap); return; }
     const el = tapId && document.getElementById(tapId);
     if(el) el.click();
   }
@@ -3761,6 +3766,7 @@ const AQ = (function(){
       ['Act 1', [['Start','act1'], ['Symbols','act1',{ phase:'symbolic', rounds:Array(8).fill({}), symbolic:ops, roundIdx:7, symIdx:0, score:0, total:0 }]]],
       ['Act 2', [['Start','act2'], ['Piles','act2',{ mode:'B', idx:0 }], ['Notice & Undo','act2',{ mode:'C', idx:0 }], ['Balance Rush','act2',null,'rushBtn']]],
       ['Acts 3 to 5', [['Act 3','act3'], ['Act 4','act4'], ['Act 5','act5']]],
+      ['Closing cards (nothing is recorded)', [['Act 3 card','act3',null,'jobs'], ['Act 4 card','act4',null,'jobs'], ['Act 5 card','act5',null,'jobs']]],
       ['Act 6 castles', [0,1,2,3,4,5,6,7].map(i => [String(i + 1), 'act6', castle(i)])],
     ];
     const box = document.createElement('div'); box.id = 'aq-dev';
@@ -3997,6 +4003,54 @@ window.AQBlanks=function(host,{text,extra,hints,done},btn){
   .aqb-word{font:800 17px Nunito,system-ui,sans-serif;color:#3D2B1F;background:#fff;border:2.5px solid #3D2B1F;border-radius:12px;box-shadow:3px 3px 0 #3D2B1F;min-height:46px;padding:0 15px;cursor:pointer;touch-action:manipulation;}
   .aqb-word:disabled{opacity:.3;cursor:default;box-shadow:none;}
   .aqb-word.shake{animation:aqbShake .35s;} @keyframes aqbShake{25%{transform:translateX(-6px);}75%{transform:translateX(6px);}}`; document.head.appendChild(s); })();
+
+/* ── ONE OPERATION, TWO JOBS ── (Andrew's rule) the closing card of Acts 3, 4 and 5.
+   The same operation goes on both sides for two DIFFERENT reasons:
+   on the left it makes something go away and leaves x by itself; on the right it balances the equation. */
+window.AQJobs={
+  act3:{ left:'x + 5 <i>− 5</i>', right:'12 <i>− 5</i>', op:'− 5',
+    L:'to [[make the + 5 go away]] and leave x by itself.', R:'to [[balance the equation]]',
+    extra:['move the 5 across'],
+    hints:['Look at + 5 − 5 on the left. What is left of the 5?','There is no + 5 on the right to remove. So why subtract there? Think of the ≠ sign when only the left had changed.'] },
+  act4:{ left:'<span class="aqj-f"><span>n</span><span>3</span></span> <i>× 3</i>', right:'10 <i>× 3</i>', op:'× 3',
+    L:'to [[undo the ÷ 3]] and leave n by itself.', R:'to [[balance the equation]]',
+    after:'If you multiply <b>only the left</b> by 3, the two sides are [[not equal]].',
+    extra:['move the 3 across'],
+    hints:['n was divided by 3. What does multiplying by 3 do to that?','Nothing on the right is attached to n. So why multiply there? Think of the half of the bridge that was still broken.','One side changed and the other did not. What did the sign on the tower show?'] },
+  act5:{ left:'2x + 3 <i>− 3</i>', right:'11 <i>− 3</i>', op:'− 3',
+    before:'Undo the [[+ 3]] first, because it is furthest from x.',
+    L:'to [[leave 2x by itself]]', R:'to [[balance the equation]]',
+    after:'Next, divide by 2 for the same two reasons: on the left to leave [[x]] by itself, and on the right to balance the equation again.',
+    extra:['× 2','move the 3 across'],
+    hints:['Two things are attached to x: × 2 and + 3. Which one is on the outside?','Look at + 3 − 3 on the left. When the 3 is gone, what is still there?','There is no + 3 on the right to remove. So why subtract there? Think of the walker when only the left had changed.','2x ÷ 2 leaves what?'] },
+  show(act,done){
+    const c=this[act], old=document.getElementById('aqj'); if(old) old.remove();
+    const o=document.createElement('div'); o.id='aqj'; o.setAttribute('role','dialog'); o.setAttribute('aria-labelledby','aqj-t');
+    o.innerHTML='<div class="aqj-card"><h2 id="aqj-t">One operation, two different jobs</h2><div id="aqj-b"></div><button type="button" id="aqj-go">Back to map ✓</button></div>';
+    document.getElementById('aq-stage').appendChild(o);
+    const col=(k,name,expr,why)=>'<div class="aqj-col '+k+'"><b class="aqj-side">'+name+'</b><span class="aqj-eq">'+expr+'</span><span>Here, <i>'+c.op+'</i> is '+why+'</span></div>';
+    const go=o.querySelector('#aqj-go'); go.onclick=()=>{ o.remove(); done(); };
+    AQBlanks(o.querySelector('#aqj-b'),{ extra:c.extra, hints:c.hints, done:'The same operation, for two different reasons.',
+      text:(c.before?'<p>'+c.before+'</p>':'')+'<div class="aqj-cols">'+col('l','LEFT',c.left,c.L)+'<span class="aqj-is">=</span>'+col('r','RIGHT',c.right,c.R)+'</div>'+(c.after?'<p>'+c.after+'</p>':'') },go);
+  }
+};
+(function(){ const s=document.createElement('style'); s.textContent=`
+  #aqj{position:fixed;inset:0;z-index:90;display:flex;overflow-y:auto;padding:12px;box-sizing:border-box;background:rgba(253,246,227,.94);}
+  #aqj .aqj-card{margin:auto;width:100%;max-width:520px;box-sizing:border-box;background:#fff;border:3px solid #3D2B1F;border-radius:20px;box-shadow:6px 6px 0 #3D2B1F;padding:14px 14px 16px;text-align:center;color:#3D2B1F;font-family:Nunito,system-ui,sans-serif;font-weight:600;}
+  #aqj h2{font:400 21px/1.2 'Fredoka One',cursive;margin:0 0 8px;color:#0E7468;}
+  #aqj .aqb-text{font-size:16px;line-height:1.5;} #aqj .aqb-text p{margin:0 0 8px;}
+  #aqj .aqb-gap{min-width:74px;line-height:1.35;} #aqj .aqb-gap.full{padding:1px 6px;}
+  #aqj i{font-style:normal;font-weight:800;color:#C6432B;white-space:nowrap;}
+  #aqj .aqj-cols{display:flex;gap:6px;align-items:stretch;margin:0 0 8px;}
+  #aqj .aqj-col{flex:1 1 0;min-width:0;border-radius:12px;padding:8px;border:2.5px solid;display:flex;flex-direction:column;gap:4px;}
+  #aqj .aqj-col.l{border-color:#2BBFA4;background:#F1FBF9;} #aqj .aqj-col.r{border-color:#9B59B6;background:#FAF5FC;}
+  #aqj .aqj-side{font-size:12.5px;letter-spacing:.06em;text-align:center;} #aqj .l .aqj-side{color:#0E7468;} #aqj .r .aqj-side{color:#7D3C98;}
+  #aqj .aqj-eq{font-size:21px;font-weight:800;white-space:nowrap;min-height:48px;display:flex;align-items:center;justify-content:center;gap:5px;}
+  #aqj .aqj-is{align-self:flex-start;margin-top:36px;font-size:24px;font-weight:800;}
+  #aqj .aqj-f{display:inline-flex;flex-direction:column;line-height:1.1;text-align:center;} #aqj .aqj-f span:first-child{border-bottom:2.5px solid;padding:0 6px;}
+  #aqj .aqb-say{min-height:44px;font-size:14.5px;margin:4px 0;} #aqj .aqb-words{gap:8px;} #aqj .aqb-word{font-size:15.5px;min-height:44px;padding:0 12px;}
+  #aqj #aqj-go{font:400 18px 'Fredoka One',cursive;background:#2BBFA4;color:#fff;border:3px solid #3D2B1F;border-radius:14px;box-shadow:4px 4px 0 #3D2B1F;padding:11px 26px;margin-top:6px;cursor:pointer;}
+  @media(max-width:350px){#aqj .aqj-eq{font-size:18px;} #aqj .aqj-col{padding:7px 6px;}}`; document.head.appendChild(s); })();
 
 /* ════════════ ACT MODULES (verbatim, each in private scope) ════════════ */
 AQ.register('act1', { num:1, title:"Act 1 — The Undo Game", init:function(__aqCtx){
@@ -5054,7 +5108,7 @@ function startTeaching(){
     </div>`;
   document.getElementById('doneBtn').onclick=startDone;
   AQBlanks(document.getElementById('teachBlanks'),{
-    text:'<p>The <b>=</b> sign means that both sides are [[equal]]. The <b>'+AQ_NE+'</b> sign means that they are [[not equal]].</p><p>When one side changes, there are two ways to make the sides equal again. You can [[undo]] the change, or do the [[same]] to the other side.</p><p>When you solve an equation, you change one side on purpose. So you must change the [[other side]] too.</p>',
+    text:'<p>The <b>=</b> sign means that both sides are [[equal]]. The <b>'+AQ_NE+'</b> sign means that they are [[not equal]].</p><p>When one side changes, there are two ways to make the sides equal again. You can [[undo]] the change, or do the [[same]] to the other side.</p><p>When you solve an equation, you change one side on purpose. So you must change the [[other side]] too, to balance the equation.</p>',
     extra:['opposite'],
     hints:['Think of the scale when it was level. What was true about the two sides?','Think of the scale when it tipped. What did the sign on top tell you?','In the last rounds, you put the side back the way it was. What is that called?','When the left lost 2, what did you do to the right to make it level?','You changed one side on purpose. What has not changed yet?'],
     done:'That is the rule behind every equation.' },document.getElementById('doneBtn'));
@@ -5562,8 +5616,7 @@ function applyRight(){
     try{ __aqCtx.recordAttempt({family:'scale', problem:problem.id, side:'right', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     const correctStr=opLabel(correctInv);
     setPrompt(
-      `The right side needs the same operation as the left: ${correctStr}. `+
-      `Both sides must change the same way.`,
+      `The left changed by ${correctStr}, so the two sides are not equal. To balance the equation, the right needs ${correctStr} too.`,
       'warning'
     );
     shakeTiles();
@@ -5773,7 +5826,7 @@ function afterResolve(){
     //       Subtracting 5 from the right keeps the balance, so the equation stays true."
     const teaching =
       `${opStr} on the left cancelled the ${constStr} and left ${v} by itself. `+
-      `${opStr} on the right keeps the balance, so the equation stays true.`;
+      `${opStr} on the right balanced the equation again.`;
 
     setPhaseDim(false);  // Fix B: animation over — hand control back
     setPrompt(teaching, 'teaching');
@@ -6467,7 +6520,7 @@ function showSideInfo(side, evt){
   _sidesRead.add(side);
   const text   = isLeft
     ? 'This is where the variable lives. Operating here removes what\'s around it and gets it by itself.'
-    : 'Whatever you do to the left, you must do to the right. This keeps both sides equal — the = sign stays honest.';
+    : 'When only the left changes, the two sides are not equal. Doing the same operation here balances the equation again.';
 
   popup.className = isLeft ? 'left-side' : 'right-side';
   popup.innerHTML = `<div class="popup-title">${title}</div>${text}`;
@@ -6537,10 +6590,10 @@ function showCelebration(score){
   const concept=document.getElementById('cel-concept');
   if(concept){
     if(_aq_actComplete){
-      concept.innerHTML='You did the same thing to both sides every time — so the scale never tipped.'
+      concept.innerHTML='On the left, your operation left the letter by itself. On the right, it balanced the equation.'
         +'<span class="keep-going">That’s how equations work. On to the next challenge! →</span>';
     }else if(_aq_solvedIds.size===1){
-      concept.innerHTML='You did the same thing to <b>both sides</b> — so the scale stayed level.'
+      concept.innerHTML='On the <b>left</b>, your operation left '+problem.variable+' by itself. On the <b>right</b>, it balanced the equation.'
         +'<span class="keep-going">Keep it balanced and keep going!</span>';
     }else{
       concept.textContent='';
@@ -6551,7 +6604,7 @@ function showCelebration(score){
   try{
     if(_aq_actComplete){
       const b=document.querySelector('#celebration .action-btn.primary');
-      if(b) b.textContent='Back to map ✓';
+      if(b) b.textContent='One last thing ➡';
     }
   }catch(e){}
   setPrompt('🎉 Balanced! '+problem.variable+' = '+equationState.rhs.value,'success');
@@ -6560,7 +6613,7 @@ function dismissCelebration(){
   document.getElementById('celebration').classList.remove('show');
   if(_aq_actComplete){
     // all five cleared — return to the map, where Act 3 now shows done and Act 4 unlocks
-    try{ __aqCtx.complete(); return; }catch(e){}
+    try{ AQJobs.show('act3',()=>__aqCtx.complete()); return; }catch(e){}
   }
   // otherwise advance to the next UNSOLVED problem (don't re-loop solved ones)
   const idx=ACT3_PROBLEMS.findIndex(p=>p.id===problem.id);
@@ -6576,18 +6629,15 @@ function dismissCelebration(){
 // ══════════════════════════════════════════════════════════
 // PROBLEM SELECTOR + INIT
 // ══════════════════════════════════════════════════════════
+// The same numbered dotted trail as Acts 4 and 5: teal = balanced, orange = now.
+let _aq_lineShow=null,_aq_curIdx=0;
 function buildProbRow(){
   const row=document.getElementById('prob-row');
-  ACT3_PROBLEMS.forEach(p=>{
-    const btn=document.createElement('button');
-    btn.className='prob-btn';btn.id='prob-'+p.id;btn.textContent=p.label;
-    btn.onclick=()=>{setActiveProb(p.id);loadProblem(p);aqScrollPastPicker(row);};
-    row.appendChild(btn);
-  });
+  _aq_lineShow=AQLine(row,ACT3_PROBLEMS.map(p=>p.label),i=>{const p=ACT3_PROBLEMS[i];setActiveProb(p.id);loadProblem(p);aqScrollPastPicker(row);});
 }
 function setActiveProb(id){
-  document.querySelectorAll('.prob-btn').forEach(b=>b.classList.remove('active'));
-  const el=document.getElementById('prob-'+id);if(el)el.classList.add('active');
+  const i=ACT3_PROBLEMS.findIndex(p=>p.id===id);if(i>=0)_aq_curIdx=i;
+  if(_aq_lineShow)_aq_lineShow(_aq_curIdx,k=>_aq_solvedIds.has(ACT3_PROBLEMS[k].id));
 }
 
 /* ---- Act-complete tracking (added at merge; standalone never persisted) ---- */
@@ -6601,6 +6651,7 @@ function _aq_recordSolve(probId, score){
   try{ __aqCtx.recordResult({ family:'scale', problem:probId, correct:score===1, score:score }); }catch(e){}
   _aq_solvedIds.add(probId);
   _aq_solvedScores.push(score);
+  try{ setActiveProb(problem&&problem.id); }catch(e){}   // turn this dot teal
   if(!_aq_actComplete && _aq_solvedIds.size >= ACT3_PROBLEMS.length){
     _aq_actComplete = true;
     const avg = _aq_solvedScores.reduce((a,b)=>a+b,0) / _aq_solvedScores.length;
@@ -7203,88 +7254,69 @@ function driveCarAcross(onDone){
 }
 
 // ══════════════════════════════════════════════════════════
-// STRIKETHROUGH — Session 2 precision cancellation
-// Targets only elements with data-cancel="true"
-// LHS: coefficient token struck, variable survives
-// RHS: reduction animation (no slash — mathematically honest)
+// SHOWING THE WORKING ON BOTH SIDES (Andrew's rule: the right side never snaps to its answer)
+// ÷  4p/4 = 20/4 : the 4s are crossed out on the left. On the right, 20 and 4 are crossed out and a small
+//                  5 and 1 are written beside them. Then p = 5/1. Then p = 5.
+// ×  n/3 × 3 = 10 × 3 : the 3s are crossed out on the left. On the right, 10 and 3 join to make 30.
 // ══════════════════════════════════════════════════════════
 function animateStrikethrough(onDone){
   const rail=document.getElementById('working-rail');
-  if(!rail){if(onDone)onDone();return;}
+  const crossed=rail?Array.from(rail.querySelectorAll('[data-cancel="true"]')):[];
+  if(!crossed.length){ if(onDone) onDone(); return; }
+  const ok=stillThis();                                   // a movement from before "Try again" stops here
+  const later=(fn,ms)=>aqTimeout(()=>{ if(ok()) fn(); },ms);
+  const xOf=el=>parseFloat(el.getAttribute('x')||el.getAttribute('x1')||0);
+  const onRight=el=>xOf(el)>=WR_CX;
+  const side=right=>Array.from(rail.children).filter(el=>el.id!=='wr-equals'&&el.id!=='wr-ne'&&onRight(el)===right);
+  const GREEN='#27AE60', divide=_pendingOp&&_pendingOp.kind==='div';
+  const answer=displayExpr(equationState.rhs), alone=displayExpr(equationState.lhs);
 
-  // Find all cancel-marked tokens in the working rail
-  const cancelEls=Array.from(rail.querySelectorAll('[data-cancel="true"]'));
-  if(!cancelEls.length){if(onDone)onDone();return;}
-
-  // Separate LHS cancels from RHS cancels
-  // LHS cancels get a strikethrough slash (true cancellation)
-  // RHS gets a reduction animation (20/4 → 5, no slash)
-  const lhsCancels=cancelEls.filter(el=>parseFloat(el.getAttribute('x')||0)<WR_CX);
-  const rhsCancels=cancelEls.filter(el=>parseFloat(el.getAttribute('x')||0)>=WR_CX);
-
-  let done=0;
-  const total=lhsCancels.length+(rhsCancels.length>0?1:0);
-  const ok=stillThis();   // a movement from before "Try again" must not finish on the new problem
-  const checkDone=()=>{if(!ok())return;done++;if(done>=total&&onDone)onDone();};
-
-  // LHS: draw diagonal slash through each cancel token
-  lhsCancels.forEach(el=>{
-    let bbox;
-    try{bbox=el.getBBox();}catch(e){checkDone();return;}
-    if(!bbox||bbox.width<2){checkDone();return;}
-
-    // Diagonal slash — like a pencil stroke through the number
-    const line=document.createElementNS(SVG_NS,'line');
-    line.setAttribute('x1',String(bbox.x+bbox.width*0.1));
-    line.setAttribute('y1',String(bbox.y+bbox.height*0.9));
-    line.setAttribute('x2',String(bbox.x+bbox.width*0.1)); // grows to x2
-    line.setAttribute('y2',String(bbox.y+bbox.height*0.9));
-    line.setAttribute('stroke','#FF6B6B');
-    line.setAttribute('stroke-width','3');
-    line.setAttribute('stroke-linecap','round');
+  // a pencil stroke through one number
+  const cross=el=>{
+    const q=el.getBBox(), x1=q.x+q.width*.05, y1=q.y+q.height*.85, x2=q.x+q.width*.95, y2=q.y+q.height*.15;
+    const line=document.createElementNS(SVG_NS,'line'), t0=performance.now();
+    Object.entries({x1,y1,x2:x1,y2:y1,stroke:'#FF6B6B','stroke-width':3.5,'stroke-linecap':'round'}).forEach(([k,v])=>line.setAttribute(k,v));
     rail.appendChild(line);
-
-    const targetX2=bbox.x+bbox.width*0.9;
-    const targetY2=bbox.y+bbox.height*0.1;
-    const dur=300;
-    const t0=performance.now();
     (function grow(now){
-      const t=Math.min((now-t0)/dur,1);
-      line.setAttribute('x2',String(bbox.x+bbox.width*0.1+(targetX2-(bbox.x+bbox.width*0.1))*t));
-      line.setAttribute('y2',String(bbox.y+bbox.height*0.9+(targetY2-(bbox.y+bbox.height*0.9))*t));
-      if(!ok())return;
-      if(t<1){requestAnimationFrame(grow);}
-      else{
-        aqTimeout(()=>{
-          fadeElDirect(el,1,0,350);
-          fadeElDirect(line,1,0,350);
-          aqTimeout(()=>{line.remove();checkDone();},350);
-        },250);
-      }
+      if(!ok()) return;
+      const t=Math.min(Math.max(now-t0,0)/350,1);
+      line.setAttribute('x2',x1+(x2-x1)*t); line.setAttribute('y2',y1+(y2-y1)*t);
+      if(t<1) requestAnimationFrame(grow);
     })(t0);
-  });
+  };
+  // the small number written beside a crossed-out one
+  const beside=(el,text)=>{
+    const q=el.getBBox(), n=makeTok(text,GREEN,Math.round(WR_FONT_FRAC*.62),false);
+    n.setAttribute('x',q.x+q.width+4); n.setAttribute('y',q.y+q.height*.3); n.setAttribute('opacity','0');
+    rail.appendChild(n); animateFadeIn(n,300);
+  };
+  const clear=right=>side(right).forEach(el=>el.remove());
+  const showAnswer=()=>{ clear(true); renderPlainGroup([{text:answer,fill:GREEN}],'rhs',rail).forEach(el=>animateFadeIn(el,350)); };
+  const showAlone=()=>{ clear(false); renderPlain([{text:alone,fill:'#9B59B6',fontSize:WR_FONT_MAIN}],'lhs',rail); };
 
-  // RHS: clean reduction — fade out the fraction, fade in the answer
-  if(rhsCancels.length>0){
-    // Find all rhs elements (everything right of equals)
-    const rhsEls=Array.from(rail.children).filter(el=>{
-      if(el.id==='wr-equals'||el.id==='wr-ne') return false;
-      const x=parseFloat(el.getAttribute('x')||el.getAttribute('x1')||0);
-      return x>=WR_CX;
-    });
-    // Fade them out
-    rhsEls.forEach(el=>fadeElDirect(el,1,0.15,700));
-    aqTimeout(()=>{
-      rhsEls.forEach(el=>el.remove());
-      const ans=displayExpr(equationState.rhs);
-      const ansEl=makeTok(ans,'#27AE60',WR_FONT_MAIN,false);
-      ansEl.setAttribute('x',String(WR_CX+WR_GAP));
-      ansEl.setAttribute('y',String(WR_MID));
-      ansEl.setAttribute('opacity','0');
-      rail.appendChild(ansEl);
-      animateFadeIn(ansEl,700);
-      aqTimeout(checkDone,700);
-    },800);
+  const right=crossed.filter(onRight);
+  crossed.filter(el=>!onRight(el)).forEach(cross);        // 1. the left side
+  if(divide&&right.length===2){
+    later(()=>right.forEach(cross),900);                  // 2. the right side, the same way
+    later(()=>{ beside(right[0],answer); beside(right[1],'1'); },1350);
+    later(()=>{                                           // 3. what is left: p = 5/1
+      showAlone(); clear(true);
+      renderFraction([{text:answer,fill:GREEN}],[{text:'1'}],'rhs',rail,false);
+    },3000);
+    later(showAnswer,4300);                               // 4. p = 5
+    later(()=>{ if(onDone) onDone(); },4800);
+  } else {
+    later(()=>{                                           // 2. 10 and × 3 slide together and become 30
+      const parts=side(true), t0=performance.now(), x0=parts.map(xOf), mid=(Math.min(...x0)+Math.max(...x0))/2;
+      (function join(now){
+        if(!ok()) return;
+        const t=Math.min(Math.max(now-t0,0)/600,1), e=t*t;
+        parts.forEach((el,i)=>{ el.setAttribute('x',x0[i]+(mid-x0[i])*e*.6); el.setAttribute('opacity',String(1-e)); });
+        if(t<1) requestAnimationFrame(join); else showAnswer();
+      })(t0);
+    },900);
+    later(showAlone,1900);
+    later(()=>{ if(onDone) onDone(); },2500);
   }
 }
 
@@ -7726,9 +7758,9 @@ function setWorkingLine_rightApplied(){
     const numToks=exprToTokens(_preLhsExpr,'#9B59B6',WR_FONT_FRAC,true);
     const denToks=[{text:String(k),cancel:true}];
     renderFraction(numToks,denToks,'lhs',rail,true);
-    // RHS: 20/4 — denominator coral, will be reduced (not struck)
-    const rhsNumToks=[{text:displayExpr(_preRhsExpr),fill:'#9B59B6',cancel:false}];
-    const rhsDenToks=[{text:String(k),cancel:false}]; // RHS reduces, not cancels
+    // RHS: 20/4 — both numbers are crossed out too, because both are divided by 4
+    const rhsNumToks=[{text:displayExpr(_preRhsExpr),fill:'#9B59B6',cancel:true}];
+    const rhsDenToks=[{text:String(k),cancel:true}];
     renderFraction(rhsNumToks,rhsDenToks,'rhs',rail,true);
   } else {
     // n/3 × 3 on both sides — measure ops first
@@ -7885,11 +7917,11 @@ function afterResolve(){
     if(eqType==='div'){
       const k=problem.wrappersOuterToInner[0].value;
       teaching=`Multiplying by ${k} on the left cancelled the ÷${k} and freed ${v}. `+
-               `Multiplying by ${k} on the right keeps the balance, so the equation stays true.`;
+               `Multiplying by ${k} on the right balanced the equation again.`;
     } else {
       const k=problem.wrappersOuterToInner[0].value;
       teaching=`Dividing by ${k} on the left cancelled the ×${k} and left ${v} by itself. `+
-               `Dividing by ${k} on the right keeps the balance, so the equation stays true.`;
+               `Dividing by ${k} on the right balanced the equation again.`;
     }
 
     setPhaseDim(false);  // Fix B: animation over — hand control back
@@ -7997,7 +8029,7 @@ function applyRight(){
     try{ __aqCtx.recordAttempt({family:'bridge', problem:problem.id, side:'right', chosen:opLabel(op), expected:opLabel(correctInv)}); }catch(e){}
     const correctStr=opLabel(correctInv);
     setPrompt(
-      `The right side needs the same operation as the left: ${correctStr}.`,
+      `The left changed by ${correctStr}. To balance the equation, the right needs ${correctStr} too.`,
       'warning'
     );
     shakeTiles();return;
@@ -8344,7 +8376,7 @@ function showSideInfo(side,evt){
   const title=isLeft?'Left side':'Right side';
   const text=isLeft
     ?'This is where the variable lives. Operating here removes what\'s around it and gets it by itself.'
-    :'Whatever you do to the left, you must do to the right. This keeps both sides equal — the = sign stays honest.';
+    :'When only the left changes, the two sides are not equal. Doing the same operation here balances the equation again.';
   popup.className=isLeft?'left-side':'right-side';
   popup.innerHTML=`<div class="popup-title">${title}</div>${text}`;
   popup.style.bottom='28px';popup.style.top='auto';
@@ -8376,7 +8408,7 @@ function showCelebration(score){
   try{
     if(_aq_actComplete){
       const b=document.querySelector('#celebration .action-btn.primary');
-      if(b) b.textContent='Back to map ✓';
+      if(b) b.textContent='One last thing ➡';
     }
   }catch(e){}
   setPrompt('🎉 Bridge complete! '+problem.variable+' = '+equationState.rhs.value,'success');
@@ -8385,7 +8417,7 @@ function dismissCelebration(){
   document.getElementById('celebration').classList.remove('show');
   if(_aq_actComplete){
     // all six cleared — return to the map, where Act 4 shows done and Act 5 unlocks
-    try{ __aqCtx.complete(); return; }catch(e){}
+    try{ AQJobs.show('act4',()=>__aqCtx.complete()); return; }catch(e){}
   }
   // otherwise advance to the next UNSOLVED problem (don't re-loop solved ones)
   const idx=ACT4_PROBLEMS.findIndex(p=>p.id===problem.id);
@@ -8649,7 +8681,10 @@ function fracHTML(expr, divisor, phase, isVarSide){
     const coef = c===1 ? '' : (cancel ? '<span class="xout">'+c+'</span>' : String(c));
     numInner = coef+'<span class="var">'+v+'</span>';     // the variable is never crossed
   } else if(expr.type==='const'){
-    numInner = cancel ? '<span class="xout">'+expr.value+'</span>' : String(expr.value);
+    // the number side: cross out both numbers and write what each becomes, for example 8/2 with a small 4 and 1
+    if(cancel) return '<span class="frac sum"><span class="num"><span class="xout">'+expr.value+'<span class="small">'+expr.value/divisor+'</span></span></span>'
+      + '<span class="den"><span class="xout">'+divisor+'<span class="small">1</span></span></span></span>';
+    numInner = String(expr.value);
   } else {
     numInner = displayExprHTML(expr);
   }
@@ -8676,9 +8711,11 @@ function mulFracHTML(expr, mult, phase){
   const f2='<span class="'+cls+'"><span class="num">'+numX+'</span><span class="den">1</span></span>';
   return f1+'<span class="mulx">×</span>'+f2;
 }
-// Number side: c x a -> evaluates to the product on collapse
+// Number side: c x a. The two numbers join and become their product.
 function mulNumHTML(expr, mult, phase){
   const c = (expr.type==='const') ? expr.value : displayExpr(expr);
+  if(phase==='strike' && expr.type==='const')
+    return '<span class="rhs-join"><span class="operands"><span class="b">'+c+'</span><span class="o">× '+mult+'</span></span><span class="r">'+c*mult+'</span></span>';
   const cls = 'numexpr'+(phase==='strike'?' striking':(phase==='pulse'?' pulse':''));
   return '<span class="'+cls+'">'+c+' <span class="mulx">×</span> '+mult+'</span>';
 }
@@ -8849,7 +8886,7 @@ function applyRight(){
   is.stepPhase='balanced';
   is.pulsing=true;                         // zero-pair now pulses, inviting the cancel
   is.steps.push({op,side:'right',correct:isCorrect(op),timestamp:Date.now()});
-  render('Both sides have '+opLabel(op)+' now, so they are equal again. Tap “Resolve”.','good');
+  render(opLabel(op)+' on the right balanced the equation again. Tap “Resolve” to see what is left.','good');
 }
 function isCorrect(op){return opsEqual(op,getCorrectInverse(interactionState.wrappersRemaining));}
 
@@ -8882,6 +8919,12 @@ function resolveStep(){
   is.pulsing=false;
   setPhaseDim(true);   // Fix B: quiet the controls — the strike is the lesson now
   render(null);                            // shows strike-through state, slowly drawing
+  // Dividing takes one more look: x = 4/1, and only then x = 4.
+  if(op.kind==='div') setTimeout(()=>{
+    if(is!==interactionState) return;
+    document.getElementById('eqDisplay').innerHTML=displayExprHTML(equationState.lhs)
+      +'  =  <span class="frac over1"><span class="num">'+displayExpr(equationState.rhs)+'</span><span class="den">1</span></span>';
+  },2700);
   setTimeout(()=>{
     if(is!==interactionState) return;   // the student pressed Reset while it was playing
     setPhaseDim(false);  // Fix B: strike finished — hand control back
@@ -8899,7 +8942,7 @@ function resolveStep(){
       if(wasCorrect) render('Zero-pair cancelled. One layer peeled — the equation is simpler. Choose the next inverse.','good');
       else render('Balanced and cancelled — but that step did not peel a layer (the + is still attached). Subtract first, then divide.','warn');
     }
-  }, 2200);                                // SLOW: strike draws, holds, then collapses
+  }, op.kind==='div' ? 4000 : 2200);       // SLOW: strike draws, holds, then collapses
 }
 
 // Tier-appropriate opening line. Tier 1 names the structure and points to the
@@ -9200,7 +9243,7 @@ function _aq_onSolved(p, score){
     }, 1400);
     clearTimeout(_aq_completeTimer);
     _aq_completeTimer = setTimeout(()=>{
-      try{ if(typeof __aqCtx!=='undefined'){ __aqCtx.complete(); return; } }catch(e){}
+      try{ if(typeof __aqCtx!=='undefined'){ AQJobs.show('act5',()=>__aqCtx.complete()); return; } }catch(e){}
     }, _AQ_CASTLE_MS);
     return;
   }
